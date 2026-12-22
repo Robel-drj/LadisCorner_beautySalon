@@ -1,0 +1,49 @@
+import { Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { StoreService } from '../../core/store.service';
+import { PictureComponent } from '../../shared/picture.component';
+
+@Component({
+  selector: 'app-workers', standalone: true, imports: [RouterLink, PictureComponent],
+  template: `
+    <section class="block wrap">
+      <p class="eyebrow">Meet us</p><h1>Meet the girls</h1>
+      <p class="muted">Ask for your favourite by name when you book — many clients have “their” person.</p>
+      <div class="grid team-grid">
+        @for (w of store.workers(); track w.id) {
+          @if (w.active) {
+            <article class="card worker">
+              <div class="pic"><app-picture [src]="w.imageUrl" [alt]="w.name" size="team" focus="person" /></div>
+              <div class="pad">
+                <h3>{{ w.name }}</h3>
+                <p class="muted role">{{ w.role }}</p><p class="rating">{{ ratingText(w) }}</p>
+                <p class="bio">{{ w.bio }}</p>
+                <p class="row specialties">@for (s of w.specialties; track s) { <span class="badge">{{ s }}</span> }</p>
+                <a class="btn ghost small" [routerLink]="['/booking']" [queryParams]="{ worker: w.id }">Book with {{ w.name.split(' ')[0] }}</a>
+              </div>
+            </article>
+          }
+        }
+      </div>
+    </section>`,
+  styles: [`
+    .team-grid{margin-top:24px;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+    @media(min-width:1024px){.team-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+    .worker{padding:0;overflow:hidden;display:flex;flex-direction:column;border-radius:20px;box-shadow:0 8px 24px rgba(69,50,39,.08)}
+    .worker .pic ::ng-deep .frame{border-radius:0}
+    .pad{padding:13px 14px 14px;flex:1;display:flex;flex-direction:column;gap:5px}
+    .pad h3{font-size:20px;margin:0;line-height:1.25}
+    .pad p{margin:0;font-size:15px;line-height:1.45}.rating{color:var(--accent);font-weight:700}
+    .bio{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+    .specialties{gap:6px}
+    .pad .btn{margin-top:8px;align-self:flex-start;padding:7px 14px;font-size:14.5px}
+    @media(max-width:767px){.team-grid{gap:10px}.worker{border-radius:17px}.pad{padding:11px 12px 12px}.pad h3{font-size:17px}.pad p{font-size:13.5px}.pad .btn{padding:7px 11px;font-size:13.5px}}
+  `],
+})
+export class WorkersComponent {
+  constructor(public store: StoreService) {}
+  ratingText(w: { ratingAverage?: number; ratingCount?: number }): string {
+    const n = w.ratingCount ?? 0;
+    return n > 0 ? `★ ${(w.ratingAverage ?? 0).toFixed(1)} · ${n} ${n === 1 ? 'rating' : 'ratings'}` : 'No ratings yet';
+  }
+}

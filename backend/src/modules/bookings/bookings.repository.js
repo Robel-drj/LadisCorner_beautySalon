@@ -1,0 +1,235 @@
+'use strict';
+
+const { query } = require('../../config/db');
+const { insertRow, updateRowById } = require('../../shared/dbHelpers');
+const { normalizeDate, normalizeTime } = require('../../shared/time');
+const { idToString } = require('../../shared/utils');
+const { HELD_STATUSES } = require('./bookings.constants');
+
+const COLUMNS = `
+  id, booking_code AS code, service_id AS "serviceId", worker_id AS "workerId",
+  booking_date AS date, start_time::text AS time, end_time::text AS "endTime",
+  duration_minutes AS "durationMin", customer_name AS "customerName",
+  customer_phone AS phone, customer_email AS email, status, notes, source,
+  is_walk_in AS "walkIn", total_price AS "totalPrice", currency,
+  created_at AS "createdAt", updated_at AS "updatedAt", cancelled_at AS "cancelledAt"`;
+
+const SELECT_COLUMNS = `${COLUMNS},
+  (SELECT s.name FROM services s WHERE s.id = bookings.service_id) AS "serviceName",
+  (SELECT w.name FROM workers w WHERE w.id = bookings.worker_id) AS "workerName"`;
+
+const FIELD_MAP = {
+  code: 'booking_code', serviceId: 'service_id', workerId: 'worker_id',
+  date: 'booking_date', time: 'start_time', endTime: 'end_time',
+  durationMin: 'duration_minutes', customerName: 'customer_name',
+  phone: 'customer_phone', email: 'customer_email', status: 'status',
+  notes: 'notes', source: 'source', walkIn: 'is_walk_in',
+  totalPrice: 'total_price', currency: 'currency', cancelledAt: 'cancelled_at',
+};
+
+function serialize(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    id: idToString(row.id),
+    serviceId: idToString(row.serviceId),
+    workerId: idToString(row.workerId),
+    date: normalizeDate(row.date),
+    time: normalizeTime(row.time),
+    endTime: normalizeTime(row.endTime),
+    totalPrice: row.totalPrice === null ? null : Number(row.totalPrice),
+  };
+}
+
+async function listBookings(filters = {}) {
+  const conditions = [];
+  const params = [];
+  const add = (condition, value) => { params.push(value); conditions.push(`${condition} $${params.length}`); };
+  if (filters.date) add('booking_date =', filters.date);
+  if (filters.from) add('booking_date >=', filters.from);
+  if (filters.to) add('booking_date <=', filters.to);
+  if (filters.status) add('status =', filters.status);
+  if (filters.workerId && filters.workerId !== 'any') add('worker_id =', filters.workerId);
+  if (filters.serviceId) add('service_id =', filters.serviceId);
+  if (filters.q) {
+    params.push(`%${filters.q}%`);
+    conditions.push(`(customer_name ILIKE $${params.length}
+      OR customer_phone ILIKE $${params.length}
+      OR booking_code ILIKE $${params.length})`);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const { rows } = await query(
+    `SELECT ${SELECT_COLUMNS} FROM bookings ${where}
+      ORDER BY booking_date, start_time, id`,
+    params,
+  );
+  return rows.map(serialize);
+}
+
+async function getBookingById(id, db = { query }) {
+  const { rows } = await db.query(
+    `SELECT ${SELECT_COLUMNS} FROM bookings WHERE id = $1`, [id],
+  );
+  return serialize(rows[0]);
+}
+
+async function getBookingByCode(code, db = { query }) {
+  const { rows } = await db.query(
+    `SELECT ${SELECT_COLUMNS} FROM bookings WHERE upper(booking_code) = upper($1)`, [code],
+  );
+  return serialize(rows[0]);
+}
+
+async function insertBooking(client, data) {
+  const row = await insertRow(client, 'bookings', FIELD_MAP, data, COLUMNS);
+  return serialize(row);
+}
+
+async function updateBooking(client, id, data) {
+  const row = await updateRowById(client, 'bookings', id, FIELD_MAP, data, COLUMNS);
+  return serialize(row);
+}
+
+async function deleteBooking(id) {
+  const { rowCount } = await query('DELETE FROM bookings WHERE id = $1', [id]);
+  return rowCount > 0;
+}
+
+/** Lock a booking row inside a transaction so moves/status changes serialise. */
+async function lockBooking(client, id) {
+  const { rows } = await client.query(
+    `SELECT ${COLUMNS} FROM bookings WHERE id = $1 FOR UPDATE`, [id],
+  );
+  return serialize(rows[0]);
+}
+
+/** Lock one worker row; concurrent bookings for that worker queue behind it. */
+async function lockWorker(client, workerId) {
+  const { rows } = await client.query(
+    'SELECT id, name, specialties, is_active AS active FROM workers WHERE id = $1 FOR UPDATE',
+    [workerId],
+  );
+  return rows[0] || null;
+}
+
+/** Lock every active worker (id order) when the customer picks "any available". */
+async function lockActiveWorkers(client) {
+  const { rows } = await client.query(
+    `SELECT id, name, specialties, is_active AS active FROM workers
+      WHERE is_active = true ORDER BY id FOR UPDATE`,
+  );
+  return rows;
+}
+
+async function workerServiceIds(client, workerId) {
+  const { rows } = await client.query(
+    'SELECT service_id AS "serviceId" FROM worker_services WHERE worker_id = $1',
+    [workerId],
+  );
+  return rows.map((row) => Number(row.serviceId));
+}
+
+/** Active (slot-holding) bookings overlapping [start, end) for one worker. */
+async function findOverlappingBookings(db, { workerId, date, start, end, excludeId }) {
+  const { rows } = await db.query(
+    `SELECT ${COLUMNS} FROM bookings
+      WHERE worker_id = $1 AND booking_date = $2
+        AND status = ANY($3::text[])
+        AND start_time < $5::time AND end_time > $4::time
+        AND ($6::bigint IS NULL OR id <> $6)
+      ORDER BY start_time`,
+    [workerId, date, HELD_STATUSES, start, end, excludeId || null],
+  );
+  return rows.map(serialize);
+}
+
+/** Blocked slots overlapping [start, end); worker_id NULL blocks everyone. */
+async function findOverlappingBlockedSlots(db, { workerId, date, start, end }) {
+  const { rows } = await db.query(
+    `SELECT id, worker_id AS "workerId", block_date AS date,
+            start_time::text AS time, end_time::text AS "endTime", reason
+       FROM blocked_slots
+      WHERE block_date = $1
+        AND (worker_id IS NULL OR worker_id = $2)
+        AND start_time < $4::time AND end_time > $3::time
+      ORDER BY start_time`,
+    [date, workerId, start, end],
+  );
+  return rows;
+}
+
+async function listActiveBookingsForDate(date) {
+  const { rows } = await query(
+    `SELECT ${COLUMNS} FROM bookings
+      WHERE booking_date = $1 AND status = ANY($2::text[]) ORDER BY start_time`,
+    [date, HELD_STATUSES],
+  );
+  return rows.map(serialize);
+}
+
+// ---- Blocked slots -------------------------------------------------------
+
+const BLOCKED_COLUMNS = `
+  id, worker_id AS "workerId", block_date AS date, start_time::text AS time,
+  end_time::text AS "endTime", reason, created_at AS "createdAt", updated_at AS "updatedAt"`;
+
+function serializeBlocked(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    id: idToString(row.id),
+    workerId: row.workerId === null ? 'any' : idToString(row.workerId),
+    date: normalizeDate(row.date),
+    time: normalizeTime(row.time),
+    endTime: normalizeTime(row.endTime),
+  };
+}
+
+async function listBlockedSlots(filters = {}) {
+  const conditions = [];
+  const params = [];
+  const add = (condition, value) => { params.push(value); conditions.push(`${condition} $${params.length}`); };
+  if (filters.date) add('block_date =', filters.date);
+  if (filters.from) add('block_date >=', filters.from);
+  if (filters.to) add('block_date <=', filters.to);
+  if (filters.workerId && filters.workerId !== 'any') {
+    params.push(filters.workerId);
+    conditions.push(`(worker_id IS NULL OR worker_id = $${params.length})`);
+  }
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  const { rows } = await query(
+    `SELECT ${BLOCKED_COLUMNS} FROM blocked_slots ${where}
+      ORDER BY block_date, start_time, id`,
+    params,
+  );
+  return rows.map(serializeBlocked);
+}
+
+async function listBlockedSlotsForDate(date) {
+  const { rows } = await query(
+    `SELECT ${BLOCKED_COLUMNS} FROM blocked_slots WHERE block_date = $1 ORDER BY start_time`,
+    [date],
+  );
+  return rows.map(serializeBlocked);
+}
+
+async function createBlockedSlot(data) {
+  const row = await insertRow({ query }, 'blocked_slots', {
+    workerId: 'worker_id', date: 'block_date', time: 'start_time',
+    endTime: 'end_time', reason: 'reason',
+  }, data, BLOCKED_COLUMNS);
+  return serializeBlocked(row);
+}
+
+async function deleteBlockedSlot(id) {
+  const { rowCount } = await query('DELETE FROM blocked_slots WHERE id = $1', [id]);
+  return rowCount > 0;
+}
+
+module.exports = {
+  serialize, listBookings, getBookingById, getBookingByCode, insertBooking,
+  updateBooking, deleteBooking, lockBooking, lockWorker, lockActiveWorkers,
+  workerServiceIds, findOverlappingBookings, findOverlappingBlockedSlots,
+  listActiveBookingsForDate, listBlockedSlots, listBlockedSlotsForDate,
+  createBlockedSlot, deleteBlockedSlot,
+};

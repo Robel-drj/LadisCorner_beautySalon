@@ -1,0 +1,65 @@
+BEAUTY SALON SETUP - STEP BY STEP
+
+Important database name:
+Use beauty_salon with underscore.
+Do not use "Beauty Salon" with space.
+
+STEP 1 - PostgreSQL database
+1. Open pgAdmin.
+2. If you created database named "Beauty Salon", create a new one named:
+   beauty_salon
+3. Use your normal PostgreSQL user, for example postgres.
+4. Remember your PostgreSQL password. Do not send it to Jolly.
+
+STEP 2 - Backend .env file
+1. In VS Code open folder: beauty-salon > backend
+2. Find file: .env.example
+3. Copy it and rename the copy to: .env
+4. Open backend/.env
+5. Change DATABASE_URL to your real PostgreSQL user/password:
+   DATABASE_URL=postgres://postgres:YOUR_POSTGRES_PASSWORD@localhost:5432/beauty_salon
+6. Change JWT_SECRET to a long random secret.
+7. Change OWNER_USERNAME and OWNER_PASSWORD to the owner login you want.
+8. Save the file. Keep .env private.
+
+STEP 3 - Install backend
+1. In VS Code open Terminal.
+2. Run:
+   cd backend
+   npm install
+
+STEP 4 - Create tables
+Run:
+   npm run migrate
+
+STEP 5 - Add demo data and owner account
+Run:
+   npm run seed
+
+STEP 6 - Run backend
+Run:
+   npm run dev
+
+Check in browser:
+   http://localhost:3000/api/health
+
+STEP 7 - Install frontend
+Open a second terminal in VS Code.
+Run:
+   cd frontend
+   npm install
+
+STEP 8 - Run frontend
+Run:
+   npm start
+
+Open customer website:
+   http://localhost:4200
+
+Open owner login:
+   http://localhost:4200/owner/login
+
+Login with OWNER_USERNAME and OWNER_PASSWORD from backend/.env.
+
+If any step gives an error, copy the error text and send it to Jolly.
+Do not send your .env password.

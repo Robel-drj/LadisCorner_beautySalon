@@ -1,0 +1,170 @@
+import { Component, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { StoreService } from '../../../core/store.service';
+import { Booking, BookingStatus } from '../../../core/models';
+import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-calendar';
+
+@Component({
+  selector: 'app-bookings-admin', standalone: true, imports: [FormsModule],
+  template: `
+    <h1>Bookings</h1>
+    <div class="grid stats">
+      <div class="card"><strong>{{ count('pending') }}</strong><br><span class="muted">Pending</span></div>
+      <div class="card"><strong>{{ count('confirmed') }}</strong><br><span class="muted">Confirmed</span></div>
+      <div class="card"><strong>{{ todayCount() }}</strong><br><span class="muted">Today</span></div>
+      <div class="card"><strong>{{ store.blocked().length }}</strong><br><span class="muted">Blocked slots</span></div>
+    </div>
+
+    <div class="card" style="margin-top:20px">
+      <div class="row">
+        <input type="date" [(ngModel)]="filterDate" style="max-width:200px" aria-label="Filter by date">
+        <select [(ngModel)]="statusFilter" style="max-width:200px" aria-label="Filter by status">
+          <option value="">All statuses</option>
+          @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
+        </select>
+        <button class="btn small ghost" (click)="filterDate = ''">Show all dates</button>
+      </div>
+
+      @if (filtered().length === 0) { <p class="muted">No bookings match.</p> }
+      <div class="scroll"><table>
+        <thead><tr><th>When</th><th>Customer</th><th>Service / stylist</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+          @for (b of filtered(); track b.id) {
+            <tr>
+              <td><strong>{{ bothDates(b.date) }}</strong><br>{{ bothTimes(b.time) }}<br><span class="muted">{{ b.code }}</span></td>
+              <td>{{ b.customerName }}<br><span class="muted">{{ b.phone }}</span>
+                  @if (b.walkIn) { <br><span class="badge">walk-in</span> }</td>
+              <td>{{ store.serviceName(b.serviceId) }}<br>
+                  <span class="muted">{{ store.workerName(b.workerId) }}</span></td>
+              <td><span class="badge">{{ b.status }}</span></td>
+              <td>
+                <div class="row acts">
+                  @if (b.status === 'pending') {
+                    <button class="btn small" (click)="set(b, 'confirmed')">Confirm</button> }
+                  @if (b.status === 'confirmed' || b.status === 'pending') {
+                    <button class="btn small ghost" (click)="set(b, 'finished')">Finish</button>
+                    <button class="btn small ghost" (click)="set(b, 'no-show')">No-show</button>
+                    <button class="btn small ghost" (click)="startMove(b)">Move</button>
+                    <button class="btn small ghost" (click)="set(b, 'released')"
+                            title="Free this time slot for other customers">Release slot</button>
+                    <button class="btn small danger" (click)="set(b, 'cancelled')">Cancel</button>
+                  }
+                </div>
+                @if (movingId() === b.id) {
+                  <div class="row" style="margin-top:10px">
+                    <input type="date" [(ngModel)]="moveDate" style="max-width:170px">
+                    <select [(ngModel)]="moveTime" style="max-width:130px">
+                      @for (t of store.slots(); track t) {
+                        <option [value]="t" [disabled]="store.isSlotTaken(moveDate, t, b.workerId)">{{ bothTimes(t) }}</option>
+                      }
+                    </select>
+                    <button class="btn small" (click)="saveMove(b)">Save move</button>
+                    <button class="btn small ghost" (click)="movingId.set('')">Close</button>
+                  </div>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="grid two" style="margin-top:20px">
+      <form class="card" (ngSubmit)="addWalkIn()">
+        <h2>Add walk-in</h2>
+        <label>Customer name</label><input name="wn" [(ngModel)]="walk.name" required>
+        <label>Phone</label><input name="wp" [(ngModel)]="walk.phone" required>
+        <label>Service</label>
+        <select name="ws" [(ngModel)]="walk.serviceId">
+          @for (s of store.services(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }
+        </select>
+        <label>Stylist</label>
+        <select name="ww" [(ngModel)]="walk.workerId">
+          <option value="any">Any available</option>
+          @for (w of store.workers(); track w.id) { <option [value]="w.id">{{ w.name }}</option> }
+        </select>
+        <label>Date</label><input type="date" name="wd" [(ngModel)]="walk.date" required>
+        <label>Time</label>
+        <select name="wt" [(ngModel)]="walk.time">
+          @for (t of store.slots(); track t) {
+            <option [value]="t" [disabled]="store.isSlotTaken(walk.date, t, walk.workerId)">{{ bothTimes(t) }}</option>
+          }
+        </select>
+        <p style="margin-top:16px"><button class="btn" type="submit">Add walk-in booking</button></p>
+      </form>
+
+      <form class="card" (ngSubmit)="block()">
+        <h2>Block a time slot</h2>
+        <p class="muted">Blocked times cannot be booked online (breaks, holidays, private events).</p>
+        <label>Date</label><input type="date" name="bd" [(ngModel)]="blk.date" required>
+        <label>Time</label>
+        <select name="bt" [(ngModel)]="blk.time">
+          @for (t of store.slots(); track t) { <option [value]="t">{{ bothTimes(t) }}</option> }
+        </select>
+        <label>Stylist</label>
+        <select name="bw" [(ngModel)]="blk.workerId">
+          <option value="any">Whole salon</option>
+          @for (w of store.workers(); track w.id) { <option [value]="w.id">{{ w.name }}</option> }
+        </select>
+        <label>Reason</label><input name="br" [(ngModel)]="blk.reason" placeholder="e.g. Lunch break">
+        <p style="margin-top:16px"><button class="btn" type="submit">Block slot</button></p>
+        @for (x of store.blocked(); track x.id) {
+          <p class="row"><span class="badge">{{ x.date }} {{ bothTimes(x.time) }}</span>
+            {{ store.workerName(x.workerId) }} — {{ x.reason }}
+            <button type="button" class="btn small ghost" (click)="store.unblockSlot(x.id)">Unblock</button></p>
+        }
+      </form>
+    </div>`,
+  styles: [`
+    .stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    .stats strong { font-size: 28px; color: var(--primary); }
+    .two { grid-template-columns: 1fr 1fr; align-items: start; }
+    .scroll { overflow-x: auto; } .acts .btn { padding: 5px 10px; }
+    @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  @media(max-width:767px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.row input,.row select{max-width:none!important;flex:1 1 150px}.acts{display:flex;flex-wrap:wrap;gap:6px}.acts .btn{min-height:44px;padding:8px 12px}td{min-width:130px}}`],
+})
+export class BookingsAdminComponent {
+  statuses: BookingStatus[] = ['pending', 'confirmed', 'finished', 'cancelled', 'no-show', 'released'];
+  filterDate = new Date().toISOString().slice(0, 10);
+  statusFilter = '';
+  movingId = signal(''); moveDate = ''; moveTime = '';
+  walk = { name: '', phone: '', serviceId: '', workerId: 'any',
+           date: new Date().toISOString().slice(0, 10), time: '09:00' };
+  blk = { date: new Date().toISOString().slice(0, 10), time: '13:00', workerId: 'any', reason: '' };
+
+  filtered(): Booking[] {
+    return this.store.bookings()
+      .filter((b) => (!this.filterDate || b.date === this.filterDate) &&
+                     (!this.statusFilter || b.status === this.statusFilter))
+      .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
+  }
+
+  constructor(public store: StoreService) {
+    this.walk.serviceId = store.services()[0]?.id ?? '';
+    this.walk.time = store.slots()[0] ?? '09:00';
+  }
+  bothDates(iso: string): string { return formatBothCalendars(iso); }
+  bothTimes(t: string): string { return formatBothTimes(t); }
+  count(s: BookingStatus): number { return this.store.bookings().filter((b) => b.status === s).length; }
+  todayCount(): number {
+    const t = new Date().toISOString().slice(0, 10);
+    return this.store.bookings().filter((b) => b.date === t && b.status !== 'cancelled').length;
+  }
+  set(b: Booking, status: BookingStatus): void { this.store.updateBooking(b.id, { status }); }
+  startMove(b: Booking): void { this.movingId.set(b.id); this.moveDate = b.date; this.moveTime = b.time; }
+  saveMove(b: Booking): void {
+    this.store.updateBooking(b.id, { date: this.moveDate, time: this.moveTime, status: 'confirmed' });
+    this.movingId.set('');
+  }
+  addWalkIn(): void {
+    if (!this.walk.name.trim() || !this.walk.serviceId) return;
+    this.store.addWalkIn({ serviceId: this.walk.serviceId, workerId: this.walk.workerId,
+      date: this.walk.date, time: this.walk.time,
+      customerName: this.walk.name.trim(), phone: this.walk.phone.trim() });
+    this.walk.name = ''; this.walk.phone = ''; this.filterDate = this.walk.date;
+  }
+  block(): void {
+    this.store.blockSlot({ ...this.blk, reason: this.blk.reason.trim() || 'Blocked by owner' });
+    this.blk.reason = '';
+  }
+}

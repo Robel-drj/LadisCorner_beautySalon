@@ -1,0 +1,75 @@
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Jost:wght@400;500;600&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Noto+Sans+Ethiopic:wght@400;500;600;700&family=Pinyon+Script&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap');
+:root{--bg:#fffdf9;--surface:#ffffff;--surface-alt:#f1e3d0;--text:#453227;--muted:#7a5f4f;--primary:#86582f;--primary-text:#fff;--accent:#86582f;--border:#e8d8c8;--font-body:"Source Sans 3","Noto Sans Ethiopic","Segoe UI",Arial,sans-serif;--font-heading:"Lora","Noto Sans Ethiopic",Georgia,serif;--font-entry-serif:"Cormorant Garamond","Noto Sans Ethiopic",Georgia,serif;--font-entry-script:"Pinyon Script","Noto Sans Ethiopic",cursive;--font-entry-sans:"Jost","Noto Sans Ethiopic","Segoe UI",Arial,sans-serif}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:75px;font-family:var(--font-body);font-size:17px;background:var(--bg);color:var(--text);line-height:1.6;padding-bottom:0}
+a{color:var(--primary)}img{max-width:100%}.wrap{width:100%;max-width:1600px;margin:0 auto;padding-left:clamp(16px,2vw,28px);padding-right:clamp(16px,2vw,28px)}section.block{padding:52px clamp(16px,2vw,28px)}
+h1,h2,h3,.serif{font-family:var(--font-heading);font-weight:600;letter-spacing:-.01em;line-height:1.18;margin:0 0 12px}h2{font-size:clamp(30px,3.2vw,40px)}h3{font-size:23px}
+.muted{color:var(--muted)}.eyebrow{text-transform:uppercase;letter-spacing:.08em;font-size:13px;font-weight:700;color:var(--accent)}
+.btn{display:inline-block;border:1px solid var(--primary);background:var(--primary);color:var(--primary-text);padding:11px 22px;border-radius:999px;font-weight:600;cursor:pointer;text-decoration:none;font-size:15px;text-align:center}
+.btn:hover{filter:brightness(1.08)}.btn.ghost{background:transparent;color:var(--text);border-color:var(--border)}.btn.small{padding:7px 16px;font-size:14px}.btn.danger{background:#b3261e;border-color:#b3261e;color:#fff}.btn:disabled{opacity:.45;cursor:not-allowed}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:24px;padding:20px}.grid{display:grid;gap:16px}.grid.cols2{grid-template-columns:repeat(2,1fr)}.grid.cols3{grid-template-columns:repeat(2,1fr)}.grid.cols4{grid-template-columns:repeat(2,1fr)}
+@media(min-width:1024px){.grid.cols4{grid-template-columns:repeat(4,1fr)}}
+.price{font-family:var(--font-heading);font-weight:700;color:var(--accent);font-size:21px}
+.chip{border:1px solid var(--border);background:var(--surface);color:var(--text);padding:8px 16px;border-radius:999px;cursor:pointer;font-weight:600}.chip.on{background:var(--primary);color:var(--primary-text);border-color:var(--primary)}
+input,select,textarea{width:100%;padding:11px 14px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);font:inherit}label{display:block;font-weight:600;margin:14px 0 6px;font-size:14px}
+.badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;background:var(--surface-alt);color:var(--primary)}.badge.open{background:#dff3e2;color:#176b2c}.badge.closed{background:#fbe3e1;color:#9c241c}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--border);vertical-align:top}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+@media(max-width:640px){section.block{padding:36px 0}body{padding-bottom:72px}.card{padding:14px}}
+
+/* Dark mode readability for status colors (visitor choice, owner theme untouched) */
+html[data-mode="dark"] .badge.open{background:#173d24;color:#9fe8b4}
+html[data-mode="dark"] .badge.closed{background:#4a1f1a;color:#ffb4a8}
+html[data-mode="dark"] .error,html[data-mode="dark"] .err{color:#ffb4a8!important}
+html[data-mode="dark"] .ok{color:#9fe8b4!important}
+html[data-mode="dark"] .btn.danger{background:#c93a30;border-color:#c93a30}
+
+/* Mobile polish: desktop keeps Robel's manual 75px body margin; phones use full width. */
+html,body{max-width:100%;overflow-x:clip}
+img,video{max-width:100%}
+@media(max-width:767px){
+ body{margin:0!important;font-size:16px;padding-bottom:76px}
+ .wrap{padding-left:16px;padding-right:16px}
+ section.block{padding:38px 16px}
+ h2{font-size:32px}h3{font-size:21px}
+ .btn,.chip{min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+ .btn.small{min-height:44px;padding:9px 16px}
+ input,select,textarea{font-size:16px;min-height:48px;padding:12px 14px}
+ label{font-size:15px}
+ .grid{gap:12px}.grid.cols2,.grid.cols3,.grid.cols4{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .card{border-radius:18px}
+ table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+ th,td{min-width:110px}
+ .row{gap:8px}
+ app-dashboard .grid.cols3,app-dashboard .grid.cols4{grid-template-columns:1fr}
+ app-dashboard .card{padding:16px}
+ app-dashboard .btn{max-width:100%}
+}
+@media(max-width:420px){
+ .wrap{padding-left:14px;padding-right:14px}section.block{padding-left:14px;padding-right:14px}
+ h2{font-size:29px}
+}
+
+/* Scroll-reveal motion: content flows slowly upward into view (public pages).
+   Elements are hidden only after ScrollRevealService marks them .reveal-init,
+   so no-JS / no-IntersectionObserver visitors always see everything. */
+.reveal-init{opacity:0;transform:translateY(34px);transition:opacity .85s cubic-bezier(.22,.61,.21,1),transform .85s cubic-bezier(.22,.61,.21,1),box-shadow .25s ease!important;transition-delay:0ms!important;will-change:opacity,transform}
+.reveal-init.is-visible{opacity:1;transform:translateY(0);transition-delay:var(--reveal-delay,0ms)!important}
+.reveal-init.reveal-settled{will-change:auto;transition:opacity .3s ease,transform .3s ease,box-shadow .25s ease!important;transition-delay:0ms!important}
+@media(max-width:767px){.reveal-init{transform:translateY(24px)}.reveal-init.is-visible{transform:translateY(0)}}
+
+/* Entry (gateway) page gentle load-in, matching the screenshot mood. */
+@keyframes entry-rise{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:translateY(0)}}
+@keyframes entry-photo{from{opacity:.3}to{opacity:1}} /* opacity only: never override owner photo zoom transform */
+app-entry .bg{animation:entry-photo 1.6s ease-out both}
+app-entry .topbar{animation:entry-rise .9s ease-out both}
+app-entry .centre .eyebrow{animation:entry-rise .9s ease-out .15s both}
+app-entry .centre h1{animation:entry-rise 1s ease-out .3s both}
+app-entry .centre .tagline{animation:entry-rise 1s ease-out .5s both}
+app-entry .centre .openline{animation:entry-rise 1s ease-out .65s both}
+app-entry .centre .actions{animation:entry-rise 1s ease-out .8s both}
+app-entry .centre .smalllink{animation:entry-rise 1s ease-out .95s both}
+
+@media(prefers-reduced-motion:reduce){
+ .reveal-init,.reveal-init.is-visible{opacity:1!important;transform:none!important;transition:none!important}
+ app-entry .bg,app-entry .topbar,app-entry .centre .eyebrow,app-entry .centre h1,app-entry .centre .tagline,app-entry .centre .openline,app-entry .centre .actions,app-entry .centre .smalllink{animation:none!important}
+ html{scroll-behavior:auto}
+}

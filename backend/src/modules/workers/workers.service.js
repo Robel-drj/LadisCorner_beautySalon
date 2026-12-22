@@ -1,0 +1,37 @@
+'use strict';
+
+const { notFound } = require('../../shared/errors');
+const repository = require('./workers.repository');
+
+async function listPublic() {
+  return repository.listWorkers();
+}
+
+async function listOwner() {
+  return repository.listWorkers({ includeInactive: true });
+}
+
+async function getWorker(id) {
+  const worker = await repository.getWorkerById(id);
+  if (!worker) throw notFound('Worker not found.');
+  return worker;
+}
+
+async function createWorker(data) {
+  const { id, ...fields } = data;
+  return repository.createWorker(fields);
+}
+
+async function updateWorker(id, data) {
+  const { id: _ignored, ...fields } = data;
+  const worker = await repository.updateWorker(id, fields);
+  if (!worker) throw notFound('Worker not found.');
+  return worker;
+}
+
+async function deleteWorker(id) {
+  if (!(await repository.deleteWorker(id))) throw notFound('Worker not found.');
+  return { ok: true, id: String(id) };
+}
+
+module.exports = { listPublic, listOwner, getWorker, createWorker, updateWorker, deleteWorker };

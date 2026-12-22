@@ -1,0 +1,109 @@
+'use strict';
+
+const { z, dateString, timeString, phoneString } = require('../../shared/validation');
+const { normalizeStatus } = require('../../shared/utils');
+const { ALL_STATUSES } = require('./bookings.constants');
+
+const workerIdInput = z.union([
+  z.literal('any'),
+  z.coerce.number().int().positive(),
+  z.string().regex(/^\d+$/, 'workerId must be a worker id or "any".').transform(Number),
+]);
+
+const statusInput = z.string().transform(normalizeStatus)
+  .refine((value) => ALL_STATUSES.includes(value),
+    `Status must be one of: ${ALL_STATUSES.join(', ')}.`);
+
+const createBookingSchema = z.object({
+  id: z.union([z.string(), z.number()]).optional(), // client temp id, ignored
+  code: z.string().max(40).optional(), // server always generates the real code
+  serviceId: z.coerce.number().int().positive(),
+  workerId: workerIdInput.default('any'),
+  date: dateString,
+  time: timeString,
+  customerName: z.string().trim().min(1).max(160).optional(),
+  name: z.string().trim().min(1).max(160).optional(),
+  phone: phoneString.optional(),
+  customerPhone: phoneString.optional(),
+  email: z.string().trim().email().max(160).optional().or(z.literal('')),
+  notes: z.string().trim().max(2000).optional().default(''),
+  status: statusInput.optional(),
+  walkIn: z.boolean().optional(),
+  force: z.boolean().optional(), // owner only: book despite a blocked slot / specialty
+}).transform((data) => ({
+  ...data,
+  customerName: data.customerName || data.name,
+  phone: data.phone || data.customerPhone,
+})).refine((data) => Boolean(data.customerName), {
+  message: 'customerName is required.', path: ['customerName'],
+}).refine((data) => Boolean(data.phone), {
+  message: 'phone is required.', path: ['phone'],
+});
+
+const cancelBookingSchema = z.object({
+  code: z.string().trim().min(3).max(40),
+  phone: phoneString,
+});
+
+const availabilityQuerySchema = z.object({
+  date: dateString,
+  workerId: workerIdInput.optional(),
+  serviceId: z.coerce.number().int().positive().optional(),
+});
+
+const listBookingsQuerySchema = z.object({
+  date: dateString.optional(),
+  from: dateString.optional(),
+  to: dateString.optional(),
+  status: statusInput.optional(),
+  workerId: workerIdInput.optional(),
+  serviceId: z.coerce.number().int().positive().optional(),
+  q: z.string().trim().max(160).optional(),
+});
+
+const updateBookingSchema = z.object({
+  id: z.union([z.string(), z.number()]).optional(),
+  code: z.string().max(40).optional(),
+  serviceId: z.coerce.number().int().positive().optional(),
+  workerId: workerIdInput.optional(),
+  date: dateString.optional(),
+  time: timeString.optional(),
+  customerName: z.string().trim().min(1).max(160).optional(),
+  phone: phoneString.optional(),
+  email: z.string().trim().email().max(160).optional().or(z.literal('')),
+  notes: z.string().trim().max(2000).optional(),
+  status: statusInput.optional(),
+  walkIn: z.boolean().optional(),
+  force: z.boolean().optional(),
+}).refine((data) => Object.keys(data).filter((k) => !['id', 'code'].includes(k)).length > 0,
+  'Nothing to update.');
+
+const moveBookingSchema = z.object({
+  date: dateString,
+  time: timeString,
+  workerId: workerIdInput.optional(),
+  force: z.boolean().optional(),
+});
+
+const createBlockedSlotSchema = z.object({
+  id: z.union([z.string(), z.number()]).optional(), // client temp id, ignored
+  date: dateString,
+  time: timeString,
+  endTime: timeString.optional(),
+  durationMin: z.coerce.number().int().min(5).max(720).optional(),
+  workerId: workerIdInput.default('any'),
+  reason: z.string().trim().max(500).optional().default(''),
+});
+
+const listBlockedSlotsQuerySchema = z.object({
+  date: dateString.optional(),
+  from: dateString.optional(),
+  to: dateString.optional(),
+  workerId: workerIdInput.optional(),
+});
+
+module.exports = {
+  createBookingSchema, cancelBookingSchema, availabilityQuerySchema,
+  listBookingsQuerySchema, updateBookingSchema, moveBookingSchema,
+  createBlockedSlotSchema, listBlockedSlotsQuerySchema, statusInput,
+};

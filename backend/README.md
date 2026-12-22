@@ -1,0 +1,110 @@
+# Beauty Salon Backend
+
+Express + PostgreSQL API for the Ladies Corner Beauty Salon public website and
+owner dashboard. Responses are plain JSON (arrays/objects, string IDs) in
+the shapes the frontend models use; errors are
+`{ "error": { "code", "message", "details?" } }`.
+
+## Run it
+
+```bash
+cd backend
+npm install
+cp .env.example .env   # set DATABASE_URL, JWT_SECRET, OWNER_* values
+npm run migrate        # applies ../database/migrations/*.sql
+npm run seed           # demo content + owner account from .env
+npm run dev            # http://localhost:3000/api  (npm start for production)
+npm test               # unit/HTTP tests, no database needed
+npm run check          # node --check on every JS file
+```
+
+PostgreSQL must be running and the database in `DATABASE_URL` must exist
+(`createdb beauty_salon`). The owner logs in with `OWNER_USERNAME` /
+`OWNER_PASSWORD` from `.env`; re-running `npm run seed` updates that
+account (password stored only as a bcrypt hash).
+
+## Layout
+
+```
+src/
+  server.js  app.js
+  config/       env.js, db.js (pg pool + transactions)
+  middleware/   auth (JWT), validate (zod), rateLimit, errorHandler, asyncHandler
+  shared/       errors, time, utils, validation, dbHelpers
+  modules/
+    auth/            owner login
+    bookings/        bookings, availability, blocked slots, conflict prevention
+    services/  workers/  gallery/  reviews/  faqs/
+    salon-settings/  site content, opening hours, theme
+    uploads/         owner image uploads (multer -> backend/uploads/)
+    public/          GET /site aggregate
+  scripts/      migrate.js, seed.js, check-syntax.js
+tests/          node:test suites (no DB required)
+uploads/        uploaded images, served at /uploads/<file>
+```
+
+Each module is `*.routes.js` → `*.controller.js` → `*.service.js` →
+`*.repository.js` (parameterized SQL only) with `*.validation.js` schemas.
+
+## API
+
+Public (no login):
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/site` (also `/api/public/site`) | settings, theme, services, workers, gallery, reviews, faqs |
+| GET | `/api/settings`, `/api/theme` | salon content / theme colours |
+| GET | `/api/services`, `/api/workers`, `/api/gallery`, `/api/reviews`, `/api/faqs` | active/published only; `?category=` on services/gallery |
+| GET | `/api/services/:id`, `/api/workers/:id`, `/api/gallery/:id` | |
+| GET | `/api/availability?date=YYYY-MM-DD&workerId=&serviceId=` | slots with `available` + `availableWorkerIds`; `workerId=any` allowed |
+| POST | `/api/bookings` | `{serviceId, workerId\|"any", date, time, customerName, phone, email?, notes?}` → booking with `code`, status `pending` |
+| POST | `/api/bookings/cancel` | `{code, phone}` |
+| POST | `/api/bookings/lookup` | `{code, phone}` → booking |
+
+Owner (`Authorization: Bearer <token>` from `POST /api/auth/login`
+with `{username, password}` or `{email, password}`; `GET /api/auth/me`):
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET/POST | `/api/owner/bookings` | filters `date, from, to, status, workerId, serviceId, q`; POST creates a manual booking |
+| POST | `/api/owner/bookings/walk-in` | confirmed walk-in booking |
+| GET/PUT/PATCH/DELETE | `/api/owner/bookings/:id` | PATCH accepts `status`, `date`, `time`, `workerId`, customer fields |
+| POST/PATCH | `/api/owner/bookings/:id/confirm\|cancel\|finish\|no-show\|release` | status actions |
+| PATCH/POST | `/api/owner/bookings/:id/move` | `{date, time, workerId?}` with conflict check |
+| GET/POST | `/api/owner/blocked-slots` | `{date, time, endTime?\|durationMin?, workerId\|"any", reason}` |
+| DELETE | `/api/owner/blocked-slots/:id` | |
+| GET/POST, PUT/PATCH/DELETE `/:id` | `/api/owner/services`, `/workers`, `/gallery`, `/reviews`, `/faqs` | full CRUD incl. inactive/unpublished |
+| GET/PUT/PATCH | `/api/owner/settings`, `/api/owner/theme` | partial updates merge |
+| POST | `/api/owner/uploads` | multipart field `image` (or `file`); JPEG/PNG/WebP/GIF, size limit `MAX_UPLOAD_MB`; returns `{url, path, imageUrl}` |
+| DELETE | `/api/owner/uploads/:filename` | |
+
+Field shapes match the frontend models, e.g. a service is
+`{id, name, category, description, price, durationMin, imageUrl, active}`,
+a booking is `{id, code, serviceId, workerId, date, time, endTime,
+customerName, phone, status, notes, walkIn, ...}` with status one of
+`pending, confirmed, finished, cancelled, no-show, released`.
+`imageUrl` fields accept a full `https://` URL, an uploaded
+`/uploads/...` path, or a frontend `assets/...` path. Client-side
+temporary IDs in create/update bodies are accepted and ignored; use the
+ID from the response.
+
+## Booking conflicts
+
+A slot is held by `pending`, `confirmed` and `finished` bookings;
+`cancelled`, `no-show` and `released` free it. Creation/move/reactivation
+runs in a transaction that locks the worker row and checks time-range
+overlap (a 150-minute service blocks later starts) plus blocked slots,
+and a partial unique index on `(worker_id, booking_date, start_time)`
+for held statuses is the database backstop. Conflicts return
+`409 {error:{code:"CONFLICT"|"BOOKING_CONFLICT"}}`. Public bookings must
+fall on open days, inside opening hours, on a `slotMinutes` boundary, and
+not in the past (salon timezone `SALON_TIMEZONE`). Owner bookings skip
+the schedule checks; pass `"force": true` to book over a blocked slot or
+outside a worker's specialties.
+
+## Security
+
+Helmet headers, CORS allow-list (`CORS_ORIGIN`), rate limits (general,
+login, booking), zod validation on every input, parameterized SQL,
+bcrypt password hashes, JWT owner auth. Set a long random `JWT_SECRET`
+and a strong `OWNER_PASSWORD` in `.env`; never commit `.env`.
