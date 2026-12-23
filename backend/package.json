@@ -11,7 +11,7 @@
     "pg": "^8.12.0",
     "zod": "^3.23.8"
   },
-  "description": "Express + PostgreSQL API for the Ladies Corner Beauty Salon website and owner dashboard.",
+  "description": "Express + PostgreSQL API for the Hilina Beauty Salon and Spa website and owner dashboard.",
   "engines": {
     "node": ">=18"
   },

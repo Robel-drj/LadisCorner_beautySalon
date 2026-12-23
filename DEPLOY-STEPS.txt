@@ -1,4 +1,4 @@
-Ladies Corner Beauty Salon — deployment steps
+Hilina Beauty Salon and Spa — deployment steps
 
 Recommended easy setup:
 - Database: PostgreSQL on Render or Railway
@@ -42,7 +42,7 @@ STEP 2 — DEPLOY BACKEND
    SALON_TIMEZONE=Africa/Addis_Ababa
    OWNER_USERNAME=<owner username>
    OWNER_PASSWORD=<strong owner password>
-   OWNER_NAME=Ladies Corner Beauty Salon
+   OWNER_NAME=Hilina Beauty Salon and Spa
    TRUST_PROXY=true
    MAX_UPLOAD_MB=5
    CLOUDINARY_CLOUD_NAME=<Cloudinary cloud name>

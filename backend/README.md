@@ -1,6 +1,6 @@
 # Beauty Salon Backend
 
-Express + PostgreSQL API for the Ladies Corner Beauty Salon public website and
+Express + PostgreSQL API for the Hilina Beauty Salon and Spa public website and
 owner dashboard. Responses are plain JSON (arrays/objects, string IDs) in
 the shapes the frontend models use; errors are
 `{ "error": { "code", "message", "details?" } }`.

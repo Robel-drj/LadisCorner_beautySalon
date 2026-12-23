@@ -1,4 +1,4 @@
-# Ladies Corner Beauty Salon
+# Hilina Beauty Salon and Spa
 
 Full project for a beauty salon client website and owner dashboard.
 

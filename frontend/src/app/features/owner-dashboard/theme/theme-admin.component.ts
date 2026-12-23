@@ -45,7 +45,7 @@ type ColorKey = Exclude<keyof Theme, 'name'>;
 
       <h2 style="margin-top:28px">Preview</h2>
       <div class="preview">
-        <p class="eyebrow">Ladies Corner Beauty Salon</p>
+        <p class="eyebrow">Hilina Beauty Salon and Spa</p>
         <h3>Habesha Braids</h3>
         <p class="muted">Traditional braiding with a tibeb-inspired finish.</p>
         <p class="row"><span class="price">1,800 birr</span>

@@ -5,7 +5,7 @@ import { WebsiteContent } from './models';
  * Keep in sync with backend salon-settings.defaults.js DEFAULT_CONTENT. */
 export const DEFAULT_CONTENT: WebsiteContent = {
   "topStripText": "Bole, Addis Ababa · Walk-ins welcome",
-  "headerBrand": "Ladies Corner",
+  "headerBrand": "Hilina Beauty Salon",
   "headerSubtitle": "BEAUTY SALON · የውበት ሳሎን",
   "navServices": "Services",
   "navGallery": "Gallery",
@@ -19,7 +19,7 @@ export const DEFAULT_CONTENT: WebsiteContent = {
   "mobileBookButton": "Book now",
   "heroEyebrow": "እንኳን ደህና መጣችሁ — welcome, beautiful",
   "heroTitle": "Hair, makeup & nails, done with care in Bole.",
-  "heroText": "Welcome to Ladies Corner Beauty Salon. We are a small women's salon in Bole, Addis Ababa — albaso and bridal hair, makeup that matches your skin, and nails that last. Come as you are, leave feeling like yourself, only more polished.",
+  "heroText": "Welcome to Hilina Beauty Salon and Spa. We are a small women's salon in Bole, Addis Ababa — albaso and bridal hair, makeup that matches your skin, and nails that last. Come as you are, leave feeling like yourself, only more polished.",
   "heroPrimaryButton": "Book your visit",
   "heroSecondaryButton": "See services & prices",
   "heroStats": [
@@ -113,7 +113,7 @@ export const DEFAULT_CONTENT: WebsiteContent = {
       "answer": "Yes, within Addis Ababa for the full bridal package. Write it in your booking note and we will call you to arrange it."
     }
   ],
-  "footerTitle": "Ladies Corner Beauty Salon · የውበት ሳሎን",
+  "footerTitle": "Hilina Beauty Salon and Spa · የውበት ሳሎን",
   "footerText": "Demo design — the owner can change the name, prices, pictures, team and hours from the owner dashboard.",
   "footerLine": "Bole, Addis Ababa · Mon–Sat 09:00–20:00, Sun 10:00–18:00",
   "footerOwnerButton": "Salon owner? Open owner dashboard"

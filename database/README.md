@@ -12,7 +12,7 @@ migrations/006_branch_map_defaults.sql
                                map/location values on existing databases
                                workers.branch_id + bookings.branch_id
                                backfilled to Branch 1
-seeds/001_demo_content.sql     Ladies Corner salon settings/theme, services,
+seeds/001_demo_content.sql     Hilina salon settings/theme, services,
                                workers, gallery, reviews, FAQs
 ```
 

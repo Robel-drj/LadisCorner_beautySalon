@@ -13,7 +13,7 @@ import { RateWorkerComponent } from '../rate-worker/rate-worker.component';
 <p class="muted lead">{{c().heroText}}</p>
 <p class="row"><a class="btn" href="#book">{{c().heroPrimaryButton}}</a><a class="btn ghost" href="#services">{{c().heroSecondaryButton}}</a></p>
 <div class="stats">@for(st of c().heroStats;track $index){<div><strong>{{st.value}}</strong><span>{{st.label}}</span></div>}</div>
-</div><figure class="herofig"><app-picture [src]="store.settings().heroImageUrl || 'assets/photos/hair-1.jpg'" alt="Ladies Corner Beauty Salon — Ethiopian bride with albaso braided hairstyle and gold jewellery" size="hero" focus="person"/>
+</div><figure class="herofig"><app-picture [src]="store.settings().heroImageUrl || 'assets/photos/hair-1.jpg'" alt="Hilina Beauty Salon and Spa — Ethiopian bride with albaso braided hairstyle and gold jewellery" size="hero" focus="person"/>
 <figcaption><strong>{{c().heroCaptionTitle}}</strong><br>{{c().heroCaptionText}}</figcaption></figure></section>
 
 <section class="wrap doors">

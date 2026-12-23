@@ -1,7 +1,7 @@
 import { Booking, Branch, GalleryItem, Review, SalonSettings, Service, Worker } from './models';
 import { DEFAULT_CONTENT } from './website-content';
 /** Exact demo content/photos shown until / if the API is unreachable. */
-export const DEMO_SETTINGS: SalonSettings = { name:'Hilina Beauty Salon and Spa', tagline:'Hair, makeup, nails & bridal beauty in the heart of Bole.', phone:'0911 23 45 67', telegram:'@LadiesCornerBeautySalon', address:'Bole Medhanialem, near Edna Mall\nAddis Ababa, Ethiopia', openTime:'09:00', closeTime:'20:00', slotMinutes:60, openDays:[0,1,2,3,4,5,6], heroImageUrl:'assets/photos/hair-1.jpg', content:DEFAULT_CONTENT };
+export const DEMO_SETTINGS: SalonSettings = { name:'Hilina Beauty Salon and Spa', tagline:'Hair, makeup, nails & bridal beauty in the heart of Bole.', phone:'0911 23 45 67', telegram:'@HilinaBeautySalon', address:'Bole Medhanialem, near Edna Mall\nAddis Ababa, Ethiopia', openTime:'09:00', closeTime:'20:00', slotMinutes:60, openDays:[0,1,2,3,4,5,6], heroImageUrl:'assets/photos/hair-1.jpg', content:DEFAULT_CONTENT };
 /** Two placeholder branches shown until / if the branches API is
  * unreachable (old backend). The owner renames/edits the real branches
  * in the dashboard Branches tab; these are never sent as real records
