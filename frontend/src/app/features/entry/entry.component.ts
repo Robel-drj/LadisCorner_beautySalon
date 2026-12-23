@@ -109,6 +109,8 @@ import { parsePictureFrame, resolvePictureSrc } from '../../shared/picture.compo
     .phone { font-size: 25px; }
     .iconbtn:hover, .iconbtn:focus-visible { color: var(--primary); background: color-mix(in srgb, var(--surface-alt) 75%, transparent); }
     .brand { text-align: center; text-decoration: none; color: var(--accent); line-height: 1.05;
+      /* Top label only: sit a little lower; icons/centre do not move. */
+      transform: translateY(9px);
       text-shadow: 0 1px 14px color-mix(in srgb, var(--bg) 85%, transparent); }
     .brandname {
       font-family: var(--font-entry-serif); font-size: clamp(26px, 4vw, 38px);
