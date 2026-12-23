@@ -77,12 +77,10 @@ import { parsePictureFrame, resolvePictureSrc } from '../../shared/picture.compo
       font-family: var(--font-entry-sans);
     }
     .bg {
-      position: fixed; inset: 0; margin: auto;
-      width: min(100vw, 1440px); height: 100dvh;
-      /* Show the whole photo instead of zooming/cropping it to fill a
-         wide screen. Theme background fills any remaining space; no blur. */
-      object-fit: contain;
-      background: var(--bg);
+      position: fixed; inset: 0;
+      width: 100%; height: 100%;
+      /* Cover 100% of the screen with no side gaps and no blur. */
+      object-fit: cover;
     }
     .shade {
       position: fixed; inset: 0; pointer-events: none;
@@ -217,13 +215,17 @@ export class EntryComponent {
   photo(): string { return resolvePictureSrc(this.heroUrl()); }
   photoPosition(): string {
     const f = parsePictureFrame(this.heroUrl());
-    return f ? `${f.x * 100}% ${f.y * 100}%` : '50% 18%'; // head & shoulders
+    if (!f) return '50% 28%';
+    // Landing only: a larger object-position y moves the crop window
+    // down the photo, so her face sits a little upper on screen.
+    // Small shift only; keep owner's horizontal focus and never move
+    // framing back down.
+    const y = Math.max(f.y, Math.min(0.38, f.y + 0.10));
+    return `${f.x * 100}% ${y * 100}%`;
   }
   photoTransform(): string {
     const f = parsePictureFrame(this.heroUrl());
-    // Landing only: keep a little owner zoom, but cap it so a portrait
-    // hero cannot become huge again. Main-page hero framing is unchanged.
-    return f && f.zoom > 1 ? `scale(${Math.min(f.zoom, 1.12)})` : 'none';
+    return f && f.zoom > 1 ? `scale(${f.zoom})` : 'none';
   }
   telHref(): string {
     const digits = (this.store.settings().phone || '').replace(/[^\d+]/g, '');
