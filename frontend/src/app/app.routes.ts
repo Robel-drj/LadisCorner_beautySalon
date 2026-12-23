@@ -3,8 +3,8 @@ import { ownerGuard } from './core/auth.service';
 import { reloadToEntryGuard } from './core/reload-to-entry.guard';
 
 export const routes: Routes = [
-  { path: '', loadComponent: () => import('./features/entry/entry.component').then((m) => m.EntryComponent), title: 'Ladies Corner Beauty Salon — Bole' },
-  { path: 'home', canActivate: [reloadToEntryGuard], loadComponent: () => import('./features/home/home.component').then((m) => m.HomeComponent), title: 'Ladies Corner Beauty Salon — Bole' },
+  { path: '', loadComponent: () => import('./features/entry/entry.component').then((m) => m.EntryComponent), title: 'Hilina Beauty Salon and Spa' },
+  { path: 'home', canActivate: [reloadToEntryGuard], loadComponent: () => import('./features/home/home.component').then((m) => m.HomeComponent), title: 'Hilina Beauty Salon and Spa' },
   { path: 'services', canActivate: [reloadToEntryGuard], loadComponent: () => import('./features/services/services.component').then((m) => m.ServicesComponent), title: 'Services & Prices' },
   { path: 'gallery', canActivate: [reloadToEntryGuard], loadComponent: () => import('./features/gallery/gallery.component').then((m) => m.GalleryComponent), title: 'Gallery' },
   { path: 'workers', canActivate: [reloadToEntryGuard], loadComponent: () => import('./features/workers/workers.component').then((m) => m.WorkersComponent), title: 'Our Team' },
@@ -18,6 +18,7 @@ export const routes: Routes = [
       { path: 'bookings', loadComponent: () => import('./features/owner-dashboard/bookings/bookings-admin.component').then((m) => m.BookingsAdminComponent) },
       { path: 'services', loadComponent: () => import('./features/owner-dashboard/services/services-admin.component').then((m) => m.ServicesAdminComponent) },
       { path: 'workers', loadComponent: () => import('./features/owner-dashboard/workers/workers-admin.component').then((m) => m.WorkersAdminComponent) },
+      { path: 'branches', loadComponent: () => import('./features/owner-dashboard/branches/branches-admin.component').then((m) => m.BranchesAdminComponent) },
       { path: 'worker-ratings', loadComponent: () => import('./features/owner-dashboard/worker-ratings/worker-ratings-admin.component').then((m) => m.WorkerRatingsAdminComponent) },
       { path: 'gallery', loadComponent: () => import('./features/owner-dashboard/gallery/gallery-admin.component').then((m) => m.GalleryAdminComponent) },
       { path: 'content', loadComponent: () => import('./features/owner-dashboard/content/content-admin.component').then((m) => m.ContentAdminComponent) },

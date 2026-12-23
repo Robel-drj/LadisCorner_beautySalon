@@ -8,6 +8,7 @@ const { HELD_STATUSES } = require('./bookings.constants');
 
 const COLUMNS = `
   id, booking_code AS code, service_id AS "serviceId", worker_id AS "workerId",
+  branch_id AS "branchId",
   booking_date AS date, start_time::text AS time, end_time::text AS "endTime",
   duration_minutes AS "durationMin", customer_name AS "customerName",
   customer_phone AS phone, customer_email AS email, status, notes, source,
@@ -16,10 +17,12 @@ const COLUMNS = `
 
 const SELECT_COLUMNS = `${COLUMNS},
   (SELECT s.name FROM services s WHERE s.id = bookings.service_id) AS "serviceName",
-  (SELECT w.name FROM workers w WHERE w.id = bookings.worker_id) AS "workerName"`;
+  (SELECT w.name FROM workers w WHERE w.id = bookings.worker_id) AS "workerName",
+  (SELECT b.name FROM branches b WHERE b.id = bookings.branch_id) AS "branchName"`;
 
 const FIELD_MAP = {
   code: 'booking_code', serviceId: 'service_id', workerId: 'worker_id',
+  branchId: 'branch_id',
   date: 'booking_date', time: 'start_time', endTime: 'end_time',
   durationMin: 'duration_minutes', customerName: 'customer_name',
   phone: 'customer_phone', email: 'customer_email', status: 'status',
@@ -34,6 +37,8 @@ function serialize(row) {
     id: idToString(row.id),
     serviceId: idToString(row.serviceId),
     workerId: idToString(row.workerId),
+    branchId: idToString(row.branchId),
+    branchName: row.branchName ?? null,
     date: normalizeDate(row.date),
     time: normalizeTime(row.time),
     endTime: normalizeTime(row.endTime),
@@ -50,6 +55,7 @@ async function listBookings(filters = {}) {
   if (filters.to) add('booking_date <=', filters.to);
   if (filters.status) add('status =', filters.status);
   if (filters.workerId && filters.workerId !== 'any') add('worker_id =', filters.workerId);
+  if (filters.branchId) add('branch_id =', filters.branchId);
   if (filters.serviceId) add('service_id =', filters.serviceId);
   if (filters.q) {
     params.push(`%${filters.q}%`);
@@ -103,10 +109,15 @@ async function lockBooking(client, id) {
   return serialize(rows[0]);
 }
 
+const WORKER_LOCK_COLUMNS = `
+  id, name, specialties, is_active AS active, branch_id AS "branchId",
+  (SELECT b.is_active FROM branches b WHERE b.id = workers.branch_id) AS "branchActive",
+  (SELECT b.name FROM branches b WHERE b.id = workers.branch_id) AS "branchName"`;
+
 /** Lock one worker row; concurrent bookings for that worker queue behind it. */
 async function lockWorker(client, workerId) {
   const { rows } = await client.query(
-    'SELECT id, name, specialties, is_active AS active FROM workers WHERE id = $1 FOR UPDATE',
+    `SELECT ${WORKER_LOCK_COLUMNS} FROM workers WHERE id = $1 FOR UPDATE`,
     [workerId],
   );
   return rows[0] || null;
@@ -115,7 +126,7 @@ async function lockWorker(client, workerId) {
 /** Lock every active worker (id order) when the customer picks "any available". */
 async function lockActiveWorkers(client) {
   const { rows } = await client.query(
-    `SELECT id, name, specialties, is_active AS active FROM workers
+    `SELECT ${WORKER_LOCK_COLUMNS} FROM workers
       WHERE is_active = true ORDER BY id FOR UPDATE`,
   );
   return rows;

@@ -6,10 +6,12 @@ const { idToString } = require('../../shared/utils');
 
 const COLUMNS = `
   id, name, role, specialties, bio, rating, image_url AS "imageUrl",
+  branch_id AS "branchId",
   is_active AS active, sort_order AS "sortOrder",
   created_at AS "createdAt", updated_at AS "updatedAt"`;
 
 const SELECT_COLUMNS = `${COLUMNS},
+  (SELECT b.name FROM branches b WHERE b.id = workers.branch_id) AS "branchName",
   COALESCE((SELECT array_agg(ws.service_id ORDER BY ws.service_id)
               FROM worker_services ws WHERE ws.worker_id = workers.id),
            ARRAY[]::bigint[]) AS "serviceIds",
@@ -21,6 +23,7 @@ const SELECT_COLUMNS = `${COLUMNS},
 const FIELD_MAP = {
   name: 'name', role: 'role', specialties: 'specialties', bio: 'bio',
   rating: 'rating', imageUrl: 'image_url', active: 'is_active', sortOrder: 'sort_order',
+  branchId: 'branch_id',
 };
 
 function serialize(row) {
@@ -28,6 +31,8 @@ function serialize(row) {
   return {
     ...row,
     id: idToString(row.id),
+    branchId: idToString(row.branchId),
+    branchName: row.branchName ?? null,
     rating: Number(row.rating),
     ratingAverage: Number(row.ratingAverage || 0),
     ratingCount: Number(row.ratingCount || 0),

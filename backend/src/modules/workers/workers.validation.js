@@ -11,6 +11,8 @@ const workerFields = {
   rating: z.coerce.number().min(0).max(5).default(5),
   imageUrl: imageUrlString.default(''),
   active: z.boolean().default(true),
+  // Optional: omitted/null on create defaults to Branch 1 (first branch).
+  branchId: z.coerce.number().int().positive().nullable().optional(),
   sortOrder: z.coerce.number().int().min(0).max(100000).default(0),
   serviceIds: z.array(z.coerce.number().int().positive()).max(200).optional(),
 };

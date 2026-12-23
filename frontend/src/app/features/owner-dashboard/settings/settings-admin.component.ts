@@ -18,7 +18,7 @@ import { PictureEditorComponent } from '../../../shared/picture-editor.component
       <label>Address</label><input name="ad" [(ngModel)]="form.address">
       <label>Main website photo — choose the focus area</label>
       <app-picture-editor [(imageUrl)]="form.heroImageUrl" alt="Main website photo preview"
-        size="wide" focus="person" (uploadingChange)="uploading.set($event)" />
+        size="hero" focus="person" (uploadingChange)="uploading.set($event)" />
       <label>Or paste a main photo URL</label>
       <input name="hero" [(ngModel)]="form.heroImageUrl">
       <div class="grid two">

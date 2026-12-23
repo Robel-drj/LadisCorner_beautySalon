@@ -1,7 +1,8 @@
 import { Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { StoreService } from '../../core/store.service';
-import { CATEGORIES, Category, GalleryItem } from '../../core/models';
+import { Branch, CATEGORIES, Category, GalleryItem, Worker } from '../../core/models';
+import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { PictureComponent } from '../../shared/picture.component';
 import { BookingComponent } from '../booking/booking.component';
 import { RateWorkerComponent } from '../rate-worker/rate-worker.component';
@@ -25,7 +26,7 @@ import { RateWorkerComponent } from '../rate-worker/rate-worker.component';
 <input type="search" [placeholder]="c().servicesSearchPlaceholder" [(ngModel)]="query" (ngModelChange)="querySig.set($event)"></div>
 @if(filtered().length===0){<p class="card">{{c().servicesEmptyText}}</p>}
 <div class="grid compact-grid">@for(s of filtered();track s.id){<article class="card service">
-<div class="pic"><app-picture [src]="s.imageUrl" [alt]="s.name" size="card" [focus]="s.category==='Nails' ? 'nails' : 'person'"/><span class="pic-chip">{{s.category}}</span>@if(s.popular){<span class="pic-chip popular-chip">Popular</span>}</div>
+<div class="pic"><app-picture [src]="s.imageUrl" [alt]="s.name" size="service" [focus]="s.category==='Nails' ? 'nails' : 'person'"/><span class="pic-chip">{{s.category}}</span>@if(s.popular){<span class="pic-chip popular-chip">Popular</span>}</div>
 <div class="pad"><h3>{{s.name}}</h3><p class="muted service-desc">{{s.description}}</p>
 <p class="row between price-row"><span class="price">{{s.price.toLocaleString()}} birr</span><span class="time-chip">about {{duration(s.durationMin)}}</span></p>
 <button class="btn small bookbtn" (click)="bookService(s.id)">Book</button></div></article>}</div></section>
@@ -48,9 +49,11 @@ import { RateWorkerComponent } from '../rate-worker/rate-worker.component';
 <div class="pricegrid">@for(c of categories;track c){<div><h3 class="accent">{{c}}</h3>@for(s of byCat(c);track s.id){<p class="prow"><span>{{s.name}}</span><strong>{{s.price.toLocaleString()}} birr</strong></p>}</div>}</div></div></section>
 
 <section id="team" class="block wrap"><h2>{{c().teamHeading}}</h2><p class="muted">{{c().teamText}}</p>
-<div class="grid team-grid">@for(w of store.workers();track w.id){@if(w.active){<article class="card service worker"><div class="pic"><app-picture [src]="w.imageUrl" [alt]="w.name" size="team" focus="person"/></div>
-<div class="pad"><h3>{{w.name}}</h3><p class="accent"><strong>{{w.role}}</strong></p><p class="worker-rating">{{ratingText(w)}}</p><p class="muted worker-bio">{{w.bio}}</p><p class="muted worker-days">In the salon: {{days(w.days)}} · 09:00–20:00</p>
-<button class="btn ghost small" (click)="bookWorker(w.id)">{{c().teamBookPrefix}} {{w.name}}</button></div></article>}}</div>
+<div class="row filter-row" role="group" aria-label="Filter team by branch"><button class="chip" [class.on]="!teamBranch()" (click)="teamBranch.set('')">All branches</button>@for(br of store.activeBranches();track br.id){<button class="chip" [class.on]="teamBranch()===br.id" (click)="teamBranch.set(br.id)">{{br.name}}</button>}</div>
+<div class="grid team-grid">@for(w of teamWorkers();track w.id){<article class="card service worker"><div class="pic"><app-picture [src]="w.imageUrl" [alt]="w.name" size="team" focus="person"/></div>
+<div class="pad"><h3>{{w.name}}</h3><p class="accent"><strong>{{w.role}}</strong></p>@if(store.workerBranchLabel(w)){<p><span class="badge">{{store.workerBranchLabel(w)}}</span></p>}<p class="worker-rating">{{ratingText(w)}}</p><p class="muted worker-bio">{{w.bio}}</p><p class="muted worker-days">In the salon: {{days(w.days)}} · 09:00–20:00</p>
+<button class="btn ghost small" (click)="bookWorker(w)">{{c().teamBookPrefix}} {{w.name}}</button></div></article>}</div>
+@if(teamWorkers().length===0){<p class="card">No workers are listed at this branch yet.</p>}
 <div class="smallplace"><div class="pic"><app-picture [src]="c().smallImageUrl" alt="Bridesmaids together at the salon" size="wide" focus="person"/></div>
 <div><h2>{{c().smallTitle}}</h2><p>{{c().smallText}}</p></div></div></section>
 
@@ -63,11 +66,21 @@ import { RateWorkerComponent } from '../rate-worker/rate-worker.component';
 
 <app-rate-worker/>
 
-<section id="visit" class="block wrap two"><div><h2>{{c().visitHeading}}</h2><p><strong>{{store.settings().name}}</strong><br><span style="white-space:pre-line">{{store.settings().address}}</span></p>
+<section id="visit" class="block wrap"><h2>{{c().visitHeading}}</h2>
+<p class="muted">We have {{store.activeBranches().length}} branches — choose the one nearest you. Tap a map to see the way, or open it in Google Maps.</p>
+<div class="branch-cards">@for(br of store.activeBranches();track br.id){<article class="card branch-card">
+<h3>{{br.name}}</h3>
+@if(br.location){<p class="branch-loc">{{br.location}}</p>}
+@if(br.phone){<p>Phone / WhatsApp: <a [href]="'tel:'+telHref(br.phone)">{{br.phone}}</a></p>}
+@if(br.hours){<p class="muted">{{br.hours}}</p>}
+<iframe class="branch-map" [src]="mapEmbed(br)" [title]="'Map to '+br.name" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+<p class="row branch-actions"><a class="btn small" [href]="store.branchMapOpenUrl(br)" target="_blank" rel="noopener">Open in Google Maps</a><button class="btn ghost small" (click)="bookBranch(br.id)">Book at this branch</button></p>
+</article>}</div>
+<div class="two visit-grid"><div><p><strong>{{store.settings().name}}</strong><br><span style="white-space:pre-line">{{store.settings().address}}</span></p>
 <p>Phone / WhatsApp: <a href="tel:+251911234567">{{store.settings().phone}}</a><br>Telegram: {{store.settings().telegram}}</p>
 <h3>{{c().hoursHeading}}</h3><p class="prow"><span>{{c().weekdayHoursLabel}}</span><strong>{{c().weekdayHours}}</strong></p><p class="prow"><span>{{c().sundayHoursLabel}}</span><strong>{{c().sundayHours}}</strong></p>
 <p class="muted">{{c().hoursNote}}</p></div>
-<div><h2>{{c().questionsHeading}}</h2>@for(f of c().faqs;track $index){<details class="card faq"><summary>{{f.question}}</summary><p class="muted">{{f.answer}}</p></details>}</div></section>`,
+<div><h2>{{c().questionsHeading}}</h2>@for(f of c().faqs;track $index){<details class="card faq"><summary>{{f.question}}</summary><p class="muted">{{f.answer}}</p></details>}</div></div></section>`,
 styles:[`
 .hero{display:grid;gap:32px;align-items:center;padding-top:24px;padding-bottom:32px}h1{font-size:clamp(38px,4.6vw,56px);font-weight:600}.lead{font-size:18px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}.stats strong{display:block;font-family:var(--font-heading);font-size:29px;color:var(--accent)}.stats span{color:var(--muted);font-size:14px}
 .herofig{margin:0 auto;position:relative;width:100%;max-width:500px}.herofig ::ng-deep .frame{border-radius:160px 160px 24px 24px;background:var(--surface-alt)}.herofig figcaption{position:absolute;left:16px;bottom:16px;max-width:calc(100% - 32px);box-sizing:border-box;background:color-mix(in srgb,var(--surface) 95%,transparent);border-radius:16px;padding:12px 16px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
@@ -119,6 +132,12 @@ styles:[`
 .pricelist{background:var(--surface-alt);border-radius:24px;padding:24px}.pricegrid{display:grid;gap:24px}.accent{color:var(--accent)}.prow{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid var(--border);padding:8px 0;margin:0}
 .smallplace{background:var(--surface-alt);border-radius:24px;overflow:hidden;display:grid;margin-top:24px}.smallplace>div:last-child{padding:28px}.smallplace{align-items:center}.smallplace .pic ::ng-deep .frame{border-radius:0}
 .review{padding:32px}.stars{color:var(--accent);letter-spacing:.2em}.quote{font-family:var(--font-heading);font-style:italic;font-size:25px;line-height:1.4}
+.branch-cards{display:grid;gap:20px;margin:20px 0 32px}@media(min-width:768px){.branch-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.branch-card{padding:20px;display:flex;flex-direction:column;gap:6px;min-width:0;box-shadow:0 8px 24px rgba(69,50,39,.08)}
+.branch-card h3{margin:0}.branch-card p{margin:0;overflow-wrap:anywhere}.branch-loc{font-weight:600}
+.branch-map{width:100%;height:250px;border:0;border-radius:16px;margin-top:10px;background:var(--surface-alt)}
+.branch-actions{margin-top:12px!important}.branch-actions .btn{flex:1}
+@media(max-width:767px){.branch-cards{gap:14px}.branch-card{padding:16px}.branch-map{height:210px}.branch-actions .btn{flex:1 1 100%}}
 .two{display:grid;gap:32px}.faq{margin-bottom:12px;padding:16px}summary{cursor:pointer;font-weight:700}
 @media(min-width:768px){.hero{grid-template-columns:1fr 1fr;padding-top:56px;padding-bottom:56px}.doors{grid-template-columns:repeat(3,1fr)}.door.wide{grid-column:auto}.door.wide ::ng-deep .frame{height:240px}.bridal{grid-template-columns:1fr 1fr}.pricegrid{grid-template-columns:1fr 1fr}.smallplace{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr 1fr}.bookbtn{width:auto}.pricelist{padding:40px}}
 
@@ -128,13 +147,18 @@ styles:[`
 export class HomeComponent{
  categories=CATEGORIES; filters=['All',...CATEGORIES] as const;
  cat=signal<'All'|Category>('All'); gcat=signal<'All'|Category>('All');
- query=''; querySig=signal(''); lightbox=signal<number|null>(null); reviewIdx=signal(0);
+ query=''; querySig=signal(''); lightbox=signal<number|null>(null); reviewIdx=signal(0); teamBranch=signal('');
  c=computed(()=>this.store.content());
  doors=computed(()=>{const cats:Category[]=['Hair','Makeup','Nails'];
    return this.c().doors.map((d,i)=>({name:cats[i],label:d.name,text:d.text,img:d.imageUrl}));});
  filtered=computed(()=>{const q=this.querySig().trim().toLowerCase();return this.store.services().filter(s=>s.active&&(this.cat()==='All'||s.category===this.cat())&&(!q||`${s.name} ${s.description} ${s.category}`.toLowerCase().includes(q)));});
  gfiltered=computed(()=>this.store.gallery().filter(g=>this.gcat()==='All'||g.category===this.gcat()));
- constructor(public store:StoreService){}
+ teamWorkers=computed(()=>{const br=this.store.resolveBranchId(this.teamBranch());
+   return this.store.workers().filter(w=>w.active&&(!br||!w.branchId||w.branchId===br));});
+ constructor(public store:StoreService,private sanitizer:DomSanitizer){}
+ mapEmbed(br:Branch):SafeResourceUrl{return this.sanitizer.bypassSecurityTrustResourceUrl(this.store.branchMapEmbedUrl(br));}
+ telHref(phone:string){return phone.replace(/[^+\d]/g,'');}
+ bookBranch(id:string){localStorage.setItem('book-branch',id);localStorage.removeItem('book-worker');document.getElementById('book')?.scrollIntoView({behavior:'smooth'});window.dispatchEvent(new Event('book-prefill'));}
  chooseCat(c:Category){this.cat.set(c);document.getElementById('services')?.scrollIntoView({behavior:'smooth'});}
  byCat(c:Category){return this.store.services().filter(s=>s.active&&s.category===c);}
  duration(m:number){return m<60?`${m} min`:`${(m/60).toString().replace('.5','.5')}hr`;}
@@ -142,7 +166,7 @@ export class HomeComponent{
  days(d?:number[]){const n=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];return (d??[]).map(x=>n[x]).join(', ');}
  bookService(id:string){localStorage.setItem('book-service',id);document.getElementById('book')?.scrollIntoView({behavior:'smooth'});window.dispatchEvent(new Event('book-prefill'));}
  bookServiceByName(name:string){const s=this.store.services().find(x=>x.name===name);if(s)this.bookService(s.id);}
- bookWorker(id:string){localStorage.setItem('book-worker',id);document.getElementById('book')?.scrollIntoView({behavior:'smooth'});window.dispatchEvent(new Event('book-prefill'));}
+ bookWorker(w:Worker){localStorage.setItem('book-worker',w.id);if(w.branchId)localStorage.setItem('book-branch',w.branchId);document.getElementById('book')?.scrollIntoView({behavior:'smooth'});window.dispatchEvent(new Event('book-prefill'));}
  step(d:number){const n=this.gfiltered().length;this.lightbox.set(((this.lightbox()??0)+d+n)%n);}
  reviewStep(d:number){const n=this.store.reviews().length;this.reviewIdx.set((this.reviewIdx()+d+n)%n);}
 }

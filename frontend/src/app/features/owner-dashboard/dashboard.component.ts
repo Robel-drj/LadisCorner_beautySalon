@@ -18,6 +18,7 @@ import { ThemeService } from '../../core/theme.service';
           <a routerLink="bookings" routerLinkActive="on">Bookings</a>
           <a routerLink="services" routerLinkActive="on">Services & prices</a>
           <a routerLink="workers" routerLinkActive="on">Workers</a>
+          <a routerLink="branches" routerLinkActive="on">Branches</a>
           <a routerLink="worker-ratings" routerLinkActive="on">Worker ratings</a>
           <a routerLink="gallery" routerLinkActive="on">Gallery pictures</a>
           <a routerLink="content" routerLinkActive="on">Website content</a>

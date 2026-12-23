@@ -1,5 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600&family=Jost:wght@400;500;600&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Noto+Sans+Ethiopic:wght@400;500;600;700&family=Pinyon+Script&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap');
-:root{--bg:#fffdf9;--surface:#ffffff;--surface-alt:#f1e3d0;--text:#453227;--muted:#7a5f4f;--primary:#86582f;--primary-text:#fff;--accent:#86582f;--border:#e8d8c8;--font-body:"Source Sans 3","Noto Sans Ethiopic","Segoe UI",Arial,sans-serif;--font-heading:"Lora","Noto Sans Ethiopic",Georgia,serif;--font-entry-serif:"Cormorant Garamond","Noto Sans Ethiopic",Georgia,serif;--font-entry-script:"Pinyon Script","Noto Sans Ethiopic",cursive;--font-entry-sans:"Jost","Noto Sans Ethiopic","Segoe UI",Arial,sans-serif}
+@import url('https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&family=Lora:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Noto+Sans+Ethiopic:wght@400;500;600;700&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&display=swap');
+:root{--bg:#fffdf9;--surface:#ffffff;--surface-alt:#f1e3d0;--text:#453227;--muted:#7a5f4f;--primary:#86582f;--primary-text:#fff;--accent:#86582f;--border:#e8d8c8;--font-body:"Source Sans 3","Noto Sans Ethiopic","Segoe UI",Arial,sans-serif;--font-heading:"Lora","Noto Sans Ethiopic",Georgia,serif;--font-entry-serif:"Playfair Display","Noto Sans Ethiopic",Georgia,serif;--font-entry-script:"Pinyon Script","Noto Sans Ethiopic",cursive;--font-entry-sans:"Jost","Noto Sans Ethiopic","Segoe UI",Arial,sans-serif}
 *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:75px;font-family:var(--font-body);font-size:17px;background:var(--bg);color:var(--text);line-height:1.6;padding-bottom:0}
 a{color:var(--primary)}img{max-width:100%}.wrap{width:100%;max-width:1600px;margin:0 auto;padding-left:clamp(16px,2vw,28px);padding-right:clamp(16px,2vw,28px)}section.block{padding:52px clamp(16px,2vw,28px)}
 h1,h2,h3,.serif{font-family:var(--font-heading);font-weight:600;letter-spacing:-.01em;line-height:1.18;margin:0 0 12px}h2{font-size:clamp(30px,3.2vw,40px)}h3{font-size:23px}
@@ -72,4 +72,148 @@ app-entry .centre .smalllink{animation:entry-rise 1s ease-out .95s both}
  .reveal-init,.reveal-init.is-visible{opacity:1!important;transform:none!important;transition:none!important}
  app-entry .bg,app-entry .topbar,app-entry .centre .eyebrow,app-entry .centre h1,app-entry .centre .tagline,app-entry .centre .openline,app-entry .centre .actions,app-entry .centre .smalllink{animation:none!important}
  html{scroll-behavior:auto}
+}
+
+/* Owner dashboard phone fit (<=767px only; customer pages + desktop untouched).
+   Everything below is scoped to app-dashboard / app-login so the public
+   website Robel already likes on his phone cannot change. */
+@media(max-width:767px){
+ /* Customer chrome gets out of the owner's way: no Call/Book bar covering
+    dashboard buttons, no long customer footer, no top strip. */
+ body:has(app-dashboard),body:has(app-login){padding-bottom:0}
+ body:has(app-dashboard) .mobilebar,body:has(app-login) .mobilebar,
+ body:has(app-dashboard) footer,body:has(app-login) footer,
+ body:has(app-dashboard) .topstrip,body:has(app-login) .topstrip{display:none!important}
+ body:has(app-dashboard) header .bar,body:has(app-login) header .bar{padding-top:6px;padding-bottom:6px}
+ body:has(app-dashboard) header .logo,body:has(app-login) header .logo{font-size:32px}
+
+ app-dashboard{display:block;max-width:100%;overflow-x:clip}
+ app-dashboard .layout{grid-template-columns:minmax(0,1fr)!important;gap:12px;
+   padding:12px 12px 28px!important}
+ app-dashboard .main,app-dashboard .main>*{min-width:0;max-width:100%}
+ app-dashboard h1{font-size:30px;margin-bottom:12px;overflow-wrap:anywhere}
+ app-dashboard h2{font-size:24px}
+ app-dashboard h3{font-size:20px}
+ app-dashboard .card{padding:14px;border-radius:18px;min-width:0}
+ app-dashboard .grid{gap:12px}
+ app-dashboard .grid>*{min-width:0}
+ app-dashboard input,app-dashboard select,app-dashboard textarea{
+   min-width:0;max-width:100%;font-size:16px}
+ app-dashboard input[type="date"],app-dashboard input[type="time"]{width:100%}
+ app-dashboard .btn,app-dashboard .chip{min-height:44px;max-width:100%;
+   white-space:normal;line-height:1.25}
+ app-dashboard .check{align-items:center;min-height:44px}
+ app-dashboard .check input{width:24px;height:24px;min-height:24px;flex:0 0 auto}
+ app-dashboard label{overflow-wrap:anywhere}
+
+ /* Compact owner header card + swipeable section tabs */
+ app-dashboard aside{padding:14px!important}
+ app-dashboard aside .eyebrow{margin:0 0 2px}
+ app-dashboard aside h2{font-size:24px;margin-bottom:6px;overflow-wrap:anywhere}
+ app-dashboard aside>p.muted{display:none}
+ app-dashboard aside nav{margin:10px -2px;padding:2px 2px 6px;
+   scrollbar-width:none;scroll-snap-type:x proximity}
+ app-dashboard aside nav::-webkit-scrollbar{display:none}
+ app-dashboard aside nav a{scroll-snap-align:start;border:1px solid var(--border);
+   padding:10px 14px;white-space:nowrap}
+ app-dashboard aside .row{margin:8px 0 0;flex-wrap:nowrap}
+ app-dashboard aside .row .btn{flex:1 1 0;padding:8px 6px;font-size:14px}
+
+ /* Bookings: stats 2-up, filters stacked, table becomes booking cards
+    (no sideways scrolling to reach Confirm/Cancel). */
+ app-bookings-admin .stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ app-bookings-admin .stats .card{padding:12px}
+ app-bookings-admin .card>.row:first-child{display:grid;
+   grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ app-bookings-admin .card>.row:first-child .btn{grid-column:1/-1}
+ app-bookings-admin .scroll{overflow:visible!important}
+ app-bookings-admin table,app-bookings-admin tbody,
+ app-bookings-admin tr,app-bookings-admin td{display:block;width:100%}
+ app-bookings-admin thead{display:none}
+ app-bookings-admin tr{border:1px solid var(--border);border-radius:16px;
+   padding:10px 12px;margin-top:12px;background:var(--bg)}
+ app-bookings-admin td{min-width:0!important;border-bottom:0!important;
+   padding:5px 0!important;overflow-wrap:anywhere}
+ app-bookings-admin td::before{display:block;font-size:12px;font-weight:700;
+   letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+ app-bookings-admin td:nth-child(1)::before{content:"When"}
+ app-bookings-admin td:nth-child(2)::before{content:"Customer"}
+ app-bookings-admin td:nth-child(3)::before{content:"Service / stylist"}
+ app-bookings-admin td:nth-child(4)::before{content:"Status"}
+ app-bookings-admin td:nth-child(5)::before{content:"Actions";margin-bottom:6px}
+ app-bookings-admin .acts{display:grid!important;
+   grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ app-bookings-admin .acts .btn{width:100%;padding:9px 8px}
+ app-bookings-admin td .row:not(.acts){display:grid;
+   grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ app-bookings-admin td .row:not(.acts) input,
+ app-bookings-admin td .row:not(.acts) select{grid-column:1/-1;max-width:none!important}
+ app-bookings-admin form .btn[type="submit"]{width:100%}
+ app-bookings-admin p.row .badge{white-space:normal;overflow-wrap:anywhere}
+ app-bookings-admin p.row .btn{flex:1}
+
+ /* Services / workers / gallery lists: two neat columns like the
+    customer site instead of one giant card per screen. */
+ app-services-admin .grid.cols3,app-workers-admin .grid.cols4,
+ app-gallery-admin .gallery{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+ app-services-admin article.card,app-workers-admin article.card,
+ app-gallery-admin figure.card{padding:10px}
+ app-services-admin article h3,app-workers-admin article h3{font-size:18px;overflow-wrap:anywhere}
+ app-services-admin article .row,app-workers-admin article .row,
+ app-gallery-admin figure .row{flex-wrap:nowrap}
+ app-services-admin article .row .btn,app-workers-admin article .row .btn,
+ app-gallery-admin figure .row .btn{flex:1 1 0;padding:8px 4px;font-size:14px}
+ app-services-admin .price{font-size:18px}
+ app-gallery-admin figcaption{overflow-wrap:anywhere}
+ app-services-admin form .row .btn,app-workers-admin form .row .btn,
+ app-gallery-admin form .row .btn,app-settings-admin form .btn[type="submit"]{flex:1}
+
+ /* Website content: one column (already), roomy save bar clear of edges */
+ app-content-admin .part{padding:14px;margin-bottom:14px}
+ app-content-admin .savebar{bottom:calc(10px + env(safe-area-inset-bottom));z-index:20}
+
+ /* Website colors: presets 2-up, custom colours one per row */
+ app-theme-admin .grid.cols3:has(.preset){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ app-theme-admin .grid.cols3:has(input[type="color"]){grid-template-columns:minmax(0,1fr)!important}
+ app-theme-admin .preset{padding:12px;min-height:44px}
+ app-theme-admin .swatches i{width:24px;height:24px}
+ app-theme-admin .row{flex-wrap:nowrap}
+ app-theme-admin input[type="color"]{flex:0 0 64px;width:64px}
+ app-theme-admin .hex{flex:1;min-width:0}
+ app-theme-admin .preview{padding:16px}
+ app-theme-admin .card>p.row{flex-wrap:wrap}
+ app-theme-admin .card>p.row .btn{flex:1 1 140px}
+
+ /* Branches: one column, full-width actions, map fits the phone */
+ app-branches-admin .branch-list{grid-template-columns:minmax(0,1fr)!important}
+ app-branches-admin form .actions .btn,app-branches-admin .branch-item .actions .btn{flex:1 1 120px}
+ app-branches-admin .map-preview{max-width:100%}
+
+ /* Worker ratings */
+ app-worker-ratings-admin .rank-row,app-worker-ratings-admin .rating-row{padding:12px;gap:10px}
+ app-worker-ratings-admin .who h3{font-size:19px;overflow-wrap:anywhere}
+ app-worker-ratings-admin .rating-main{overflow-wrap:anywhere}
+ app-worker-ratings-admin .totals .btn{flex:1}
+
+ /* Picture editor inside the dashboard */
+ app-dashboard app-picture-editor{display:block;min-width:0;max-width:100%}
+ app-dashboard app-picture-editor .frame{max-width:100%!important;margin-inline:auto}
+ app-dashboard app-picture-editor .editor>.row{flex-wrap:wrap}
+ app-dashboard app-picture-editor .editor>.row .btn{flex:1}
+ app-dashboard app-picture-editor .editor>.row .muted{overflow-wrap:anywhere;min-width:0}
+ app-dashboard app-picture-editor .controls{flex-wrap:wrap}
+ app-dashboard app-picture-editor .controls:not(.sliders) .btn{flex:1}
+ app-dashboard app-picture-editor .controls:not(.sliders) input[type="range"]{
+   order:3;flex:1 1 100%;width:100%;min-height:44px}
+ app-dashboard app-picture-editor .sliders{flex-direction:column}
+ app-dashboard app-picture-editor .sliders label{width:100%}
+ app-dashboard app-picture-editor .sliders input[type="range"]{min-height:44px}
+ app-dashboard app-picture-editor .row .btn{flex:1 1 30%;padding:8px 6px;font-size:14px}
+ app-dashboard app-picture-editor .draghint{max-width:calc(100% - 20px);white-space:normal}
+}
+@media(max-width:380px){
+ app-dashboard .layout{padding-left:10px;padding-right:10px}
+ app-dashboard aside .row .btn{font-size:13px}
+ app-services-admin article .row .btn,app-workers-admin article .row .btn,
+ app-gallery-admin figure .row .btn{font-size:13px}
 }

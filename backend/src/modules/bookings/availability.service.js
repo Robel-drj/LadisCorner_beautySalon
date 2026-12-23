@@ -8,6 +8,7 @@ const {
 const settingsService = require('../salon-settings/salon-settings.service');
 const servicesRepository = require('../services/services.repository');
 const workersRepository = require('../workers/workers.repository');
+const branchesService = require('../branches/branches.service');
 const repository = require('./bookings.repository');
 
 /** Pure capability check using a worker row that already has serviceIds. */
@@ -26,7 +27,7 @@ function canWorkerDoService(worker, service) {
  * has no overlapping held booking (pending/confirmed/finished) and no
  * overlapping blocked slot, and the slot's hour has not ended yet.
  */
-async function getAvailability({ date, workerId, serviceId }) {
+async function getAvailability({ date, workerId, serviceId, branchId }) {
   const settings = await settingsService.getSettings();
   const base = {
     date,
@@ -34,8 +35,13 @@ async function getAvailability({ date, workerId, serviceId }) {
     closeTime: settings.closeTime,
     slotMinutes: settings.slotMinutes,
     workerId: workerId === undefined ? 'any' : String(workerId),
+    branchId: branchId === undefined ? null : String(branchId),
     serviceId: serviceId === undefined ? null : String(serviceId),
   };
+
+  if (branchId !== undefined) {
+    await branchesService.requireActiveBranch(branchId);
+  }
 
   if (!settings.openDays.includes(dayOfWeek(date))) {
     return { ...base, open: false, durationMin: settings.slotMinutes, slots: [] };
@@ -49,6 +55,9 @@ async function getAvailability({ date, workerId, serviceId }) {
   const durationMin = service ? service.durationMin : settings.slotMinutes;
 
   let workers = await workersRepository.listWorkers();
+  if (branchId !== undefined) {
+    workers = workers.filter((worker) => String(worker.branchId) === String(branchId));
+  }
   if (workerId !== undefined && workerId !== 'any') {
     workers = workers.filter((worker) => String(worker.id) === String(workerId));
     if (workers.length === 0) throw badRequest('Selected worker is not available.');

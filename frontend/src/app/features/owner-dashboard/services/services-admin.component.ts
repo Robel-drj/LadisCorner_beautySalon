@@ -30,7 +30,7 @@ const blank = (): Service => ({ id: '', name: '', category: 'Hair', description:
           <label>Description</label><textarea name="desc" rows="3" [(ngModel)]="form.description"></textarea>
           <label>Service picture — choose the focus area</label>
           <app-picture-editor [(imageUrl)]="form.imageUrl" alt="Service picture preview"
-            size="card" [focus]="form.category === 'Nails' ? 'nails' : 'person'"
+            size="service" [focus]="form.category === 'Nails' ? 'nails' : 'person'"
             (uploadingChange)="uploading.set($event)" />
           <label>Or paste a picture URL</label>
           <input name="img" [(ngModel)]="form.imageUrl">
@@ -48,7 +48,7 @@ const blank = (): Service => ({ id: '', name: '', category: 'Hair', description:
     <div class="grid cols3" style="margin-top:20px">
       @for (s of store.services(); track s.id) {
         <article class="card">
-          <app-picture [src]="s.imageUrl" [alt]="s.name" size="thumb" [focus]="s.category === 'Nails' ? 'nails' : 'person'" />
+          <app-picture [src]="s.imageUrl" [alt]="s.name" size="owner-service" [focus]="s.category === 'Nails' ? 'nails' : 'person'" />
           <h3 style="margin-top:12px">{{ s.name }}</h3>
           <p class="muted">{{ s.category }} • {{ s.durationMin }} min
             @if (!s.active) { • <span class="badge closed">hidden</span> }</p>

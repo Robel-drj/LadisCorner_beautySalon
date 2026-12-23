@@ -10,6 +10,9 @@ const workerIdInput = z.union([
   z.string().regex(/^\d+$/, 'workerId must be a worker id or "any".').transform(Number),
 ]);
 
+/** Optional branch: omitted/null means "derive it from the worker". */
+const branchIdInput = z.coerce.number().int().positive().nullable().optional();
+
 const statusInput = z.string().transform(normalizeStatus)
   .refine((value) => ALL_STATUSES.includes(value),
     `Status must be one of: ${ALL_STATUSES.join(', ')}.`);
@@ -19,6 +22,7 @@ const createBookingSchema = z.object({
   code: z.string().max(40).optional(), // server always generates the real code
   serviceId: z.coerce.number().int().positive(),
   workerId: workerIdInput.default('any'),
+  branchId: branchIdInput,
   date: dateString,
   time: timeString,
   customerName: z.string().trim().min(1).max(160).optional(),
@@ -48,6 +52,7 @@ const cancelBookingSchema = z.object({
 const availabilityQuerySchema = z.object({
   date: dateString,
   workerId: workerIdInput.optional(),
+  branchId: z.coerce.number().int().positive().optional(),
   serviceId: z.coerce.number().int().positive().optional(),
 });
 
@@ -57,6 +62,7 @@ const listBookingsQuerySchema = z.object({
   to: dateString.optional(),
   status: statusInput.optional(),
   workerId: workerIdInput.optional(),
+  branchId: z.coerce.number().int().positive().optional(),
   serviceId: z.coerce.number().int().positive().optional(),
   q: z.string().trim().max(160).optional(),
 });
@@ -66,6 +72,7 @@ const updateBookingSchema = z.object({
   code: z.string().max(40).optional(),
   serviceId: z.coerce.number().int().positive().optional(),
   workerId: workerIdInput.optional(),
+  branchId: branchIdInput,
   date: dateString.optional(),
   time: timeString.optional(),
   customerName: z.string().trim().min(1).max(160).optional(),
@@ -82,6 +89,7 @@ const moveBookingSchema = z.object({
   date: dateString,
   time: timeString,
   workerId: workerIdInput.optional(),
+  branchId: branchIdInput,
   force: z.boolean().optional(),
 });
 

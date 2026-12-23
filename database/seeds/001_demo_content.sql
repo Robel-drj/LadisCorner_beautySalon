@@ -66,3 +66,36 @@ INSERT INTO faqs (question,answer,sort_order) SELECT 'Can I bring a photo of the
 INSERT INTO faqs (question,answer,sort_order) SELECT 'How do I pay?','Cash or Telebirr after your appointment. For bridal packages we ask a small deposit to hold your day.',3 WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question='How do I pay?');
 INSERT INTO faqs (question,answer,sort_order) SELECT 'What if I am late?','Call us if you can. If you are more than 20 minutes late on a busy day, we may need to move your appointment.',4 WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question='What if I am late?');
 INSERT INTO faqs (question,answer,sort_order) SELECT 'Do you do home service for brides?','Yes, within Addis Ababa for the full bridal package. Write it in your booking note and we will call you to arrange it.',5 WHERE NOT EXISTS (SELECT 1 FROM faqs WHERE question='Do you do home service for brides?');
+
+-- Branches (migration 005): starter branches only when none exist yet, and
+-- backfill only rows with no branch. Never overwrites owner branch edits.
+-- Guarded so seeding still works before migration 005 is applied; new demo
+-- workers above get Branch 1 from the workers.branch_id column default.
+DO $$
+BEGIN
+  IF to_regclass('branches') IS NOT NULL THEN
+    INSERT INTO branches (name, location, phone, hours, map_url, map_query, is_active, sort_order)
+    SELECT v.name, v.location, '', '', '', v.map_query, true, v.sort_order
+      FROM (VALUES
+        ('Branch 1', 'Wesen, around Kota Zero', 'Hilina Beauty Salon', 1),
+        ('Branch 2', 'Around Salitamret', 'Around Salitamret', 2)
+      ) AS v(name, location, map_query, sort_order)
+     WHERE NOT EXISTS (SELECT 1 FROM branches);
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_name = 'workers' AND column_name = 'branch_id') THEN
+      UPDATE workers
+         SET branch_id = (SELECT id FROM branches ORDER BY sort_order, id LIMIT 1)
+       WHERE branch_id IS NULL;
+      -- Keep the new-worker default pointing at the current first branch.
+      EXECUTE format(
+        'ALTER TABLE workers ALTER COLUMN branch_id SET DEFAULT %s',
+        (SELECT id FROM branches ORDER BY sort_order, id LIMIT 1));
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_name = 'bookings' AND column_name = 'branch_id') THEN
+      UPDATE bookings
+         SET branch_id = (SELECT id FROM branches ORDER BY sort_order, id LIMIT 1)
+       WHERE branch_id IS NULL;
+    END IF;
+  END IF;
+END $$;

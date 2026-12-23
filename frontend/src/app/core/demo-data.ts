@@ -1,7 +1,15 @@
-import { Booking, GalleryItem, Review, SalonSettings, Service, Worker } from './models';
+import { Booking, Branch, GalleryItem, Review, SalonSettings, Service, Worker } from './models';
 import { DEFAULT_CONTENT } from './website-content';
 /** Exact demo content/photos shown until / if the API is unreachable. */
-export const DEMO_SETTINGS: SalonSettings = { name:'Ladies Corner Beauty Salon', tagline:'Hair, makeup, nails & bridal beauty in the heart of Bole.', phone:'0911 23 45 67', telegram:'@LadiesCornerBeautySalon', address:'Bole Medhanialem, near Edna Mall\nAddis Ababa, Ethiopia', openTime:'09:00', closeTime:'20:00', slotMinutes:60, openDays:[0,1,2,3,4,5,6], heroImageUrl:'assets/photos/hair-1.jpg', content:DEFAULT_CONTENT };
+export const DEMO_SETTINGS: SalonSettings = { name:'Hilina Beauty Salon and Spa', tagline:'Hair, makeup, nails & bridal beauty in the heart of Bole.', phone:'0911 23 45 67', telegram:'@LadiesCornerBeautySalon', address:'Bole Medhanialem, near Edna Mall\nAddis Ababa, Ethiopia', openTime:'09:00', closeTime:'20:00', slotMinutes:60, openDays:[0,1,2,3,4,5,6], heroImageUrl:'assets/photos/hair-1.jpg', content:DEFAULT_CONTENT };
+/** Two placeholder branches shown until / if the branches API is
+ * unreachable (old backend). The owner renames/edits the real branches
+ * in the dashboard Branches tab; these are never sent as real records
+ * unless the owner saves them against a backend that accepts them. */
+export const DEMO_BRANCHES: Branch[] = [
+  { id:'branch-1', name:'Branch 1', location:'Wesen, around Kota Zero', phone:'0911 23 45 67', hours:'Mon–Sat 09:00–20:00 · Sun 10:00–18:00', mapUrl:'', mapQuery:'Hilina Beauty Salon', isActive:true, sortOrder:1 },
+  { id:'branch-2', name:'Branch 2', location:'Around Salitamret', phone:'0911 23 45 67', hours:'Mon–Sat 09:00–20:00 · Sun 10:00–18:00', mapUrl:'', mapQuery:'Around Salitamret', isActive:true, sortOrder:2 },
+];
 export const DEMO_SERVICES: Service[] = [
   { id:'s1', name:"Albaso / Shuruba styling", category:"Hair", description:"Traditional braided front with soft curls at the back, finished with oil shine.", price:1800, durationMin:120, imageUrl:'assets/photos/albaso.jpg', active:true, popular:true },
   { id:'s2', name:"Wash, blow-dry & style", category:"Hair", description:"Gentle wash, deep conditioner, blow-dry and curls or straight finish.", price:650, durationMin:60, imageUrl:'assets/photos/blowdry.jpg', active:true, popular:false },
@@ -23,10 +31,10 @@ export const DEMO_SERVICES: Service[] = [
   { id:'s18', name:"Weekend glow package", category:"Bridal & Packages", description:"Wash & style, everyday makeup and gel nails — ready for Saturday.", price:2400, durationMin:130, imageUrl:'assets/photos/curls.jpg', active:true, popular:false },
 ];
 export const DEMO_WORKERS: Worker[] = [
-  { id:'w1', name:"Meron", role:"Owner · Bridal hair & albaso", specialties:["Hair", "Bridal & Packages"], bio:"10 years doing wedding hair in Addis. If it is your big day, ask for Meron.", rating:5, imageUrl:'assets/photos/worker-meron.jpg', active:true, days:[1, 2, 3, 4, 5, 6], startTime:'09:00', endTime:'20:00' },
-  { id:'w2', name:"Selam", role:"Makeup artist", specialties:["Makeup", "Bridal & Packages"], bio:"Known for soft glam that still looks like you. Good with sensitive skin.", rating:5, imageUrl:'assets/photos/worker-selam.jpg', active:true, days:[0, 2, 3, 4, 5, 6], startTime:'09:00', endTime:'20:00' },
-  { id:'w3', name:"Tigist", role:"Braids & colour", specialties:["Hair"], bio:"Fast, neat braids that are not painful. She will tell you if a colour will damage your hair.", rating:5, imageUrl:'assets/photos/worker-tigist.jpg', active:true, days:[1, 2, 3, 4, 5], startTime:'09:00', endTime:'20:00' },
-  { id:'w4', name:"Hanna", role:"Nails", specialties:["Nails"], bio:"French tips and clean gel work. Very patient with nail art pictures from your phone.", rating:5, imageUrl:'assets/photos/worker-hanna.jpg', active:true, days:[0, 3, 4, 5, 6], startTime:'09:00', endTime:'20:00' },
+  { id:'w1', branchId:'branch-1', branchName:'Branch 1', name:"Meron", role:"Owner · Bridal hair & albaso", specialties:["Hair", "Bridal & Packages"], bio:"10 years doing wedding hair in Addis. If it is your big day, ask for Meron.", rating:5, imageUrl:'assets/photos/worker-meron.jpg', active:true, days:[1, 2, 3, 4, 5, 6], startTime:'09:00', endTime:'20:00' },
+  { id:'w2', branchId:'branch-1', branchName:'Branch 1', name:"Selam", role:"Makeup artist", specialties:["Makeup", "Bridal & Packages"], bio:"Known for soft glam that still looks like you. Good with sensitive skin.", rating:5, imageUrl:'assets/photos/worker-selam.jpg', active:true, days:[0, 2, 3, 4, 5, 6], startTime:'09:00', endTime:'20:00' },
+  { id:'w3', branchId:'branch-2', branchName:'Branch 2', name:"Tigist", role:"Braids & colour", specialties:["Hair"], bio:"Fast, neat braids that are not painful. She will tell you if a colour will damage your hair.", rating:5, imageUrl:'assets/photos/worker-tigist.jpg', active:true, days:[1, 2, 3, 4, 5], startTime:'09:00', endTime:'20:00' },
+  { id:'w4', branchId:'branch-2', branchName:'Branch 2', name:"Hanna", role:"Nails", specialties:["Nails"], bio:"French tips and clean gel work. Very patient with nail art pictures from your phone.", rating:5, imageUrl:'assets/photos/worker-hanna.jpg', active:true, days:[0, 3, 4, 5, 6], startTime:'09:00', endTime:'20:00' },
 ];
 export const DEMO_GALLERY: GalleryItem[] = [
   { id:'g1', title:"Albaso with netela — mels day", category:"Bridal & Packages", imageUrl:'assets/photos/mels.jpg', caption:"Albaso with netela — mels day" },

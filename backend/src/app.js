@@ -11,6 +11,7 @@ const authRoutes = require('./modules/auth/auth.routes');
 const settingsRoutes = require('./modules/salon-settings/salon-settings.routes');
 const servicesRoutes = require('./modules/services/services.routes');
 const workersRoutes = require('./modules/workers/workers.routes');
+const branchesRoutes = require('./modules/branches/branches.routes');
 const galleryRoutes = require('./modules/gallery/gallery.routes');
 const reviewsRoutes = require('./modules/reviews/reviews.routes');
 const faqsRoutes = require('./modules/faqs/faqs.routes');
@@ -54,6 +55,7 @@ app.use('/api', settingsRoutes.publicRouter); // /api/settings, /api/theme
 app.use('/api/public', settingsRoutes.publicRouter);
 app.use('/api/services', servicesRoutes.publicRouter);
 app.use('/api/workers', workersRoutes.publicRouter);
+app.use('/api/branches', branchesRoutes.publicRouter);
 app.use('/api/gallery', galleryRoutes.publicRouter);
 app.use('/api/reviews', reviewsRoutes.publicRouter);
 app.use('/api/faqs', faqsRoutes.publicRouter);
@@ -68,6 +70,7 @@ const owner = express.Router();
 owner.use(settingsRoutes.ownerRouter); // /settings, /theme
 owner.use('/services', servicesRoutes.ownerRouter);
 owner.use('/workers', workersRoutes.ownerRouter);
+owner.use('/branches', branchesRoutes.ownerRouter);
 owner.use('/gallery', galleryRoutes.ownerRouter);
 owner.use('/reviews', reviewsRoutes.ownerRouter);
 owner.use('/faqs', faqsRoutes.ownerRouter);

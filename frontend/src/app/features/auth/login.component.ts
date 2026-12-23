@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { StoreService } from '../../core/store.service';
 
 @Component({
   selector: 'app-login', standalone: true, imports: [FormsModule],
@@ -26,10 +27,13 @@ import { AuthService } from '../../core/auth.service';
 export class LoginComponent {
   username = ''; password = '';
   busy = signal(false); error = signal('');
-  constructor(private auth: AuthService, private router: Router) {}
+  constructor(private auth: AuthService, private router: Router, private store: StoreService) {}
   async submit(): Promise<void> {
     this.busy.set(true); this.error.set('');
     const ok = await this.auth.login(this.username, this.password);
+    // The token only exists now, so load the owner's bookings/blocked
+    // slots from the database before opening the dashboard.
+    if (ok) await this.store.reloadOwnerBookings();
     this.busy.set(false);
     if (ok) void this.router.navigate(['/owner/bookings']);
     else this.error.set('Wrong username or password. Please try again.');

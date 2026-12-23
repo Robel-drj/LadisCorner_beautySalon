@@ -4,6 +4,14 @@ PostgreSQL schema and demo data for the salon backend.
 
 ```
 migrations/001_init.sql        tables, indexes, booking conflict index
+migrations/005_branches.sql    branches table (Branch 1 Wesen/Kota Zero,
+                               map search Hilina Beauty Salon; Branch 2
+                               Around Salitamret; only if none exist),
+migrations/006_branch_map_defaults.sql
+                               updates only the old starter placeholder
+                               map/location values on existing databases
+                               workers.branch_id + bookings.branch_id
+                               backfilled to Branch 1
 seeds/001_demo_content.sql     Ladies Corner salon settings/theme, services,
                                workers, gallery, reviews, FAQs
 ```
@@ -29,5 +37,9 @@ Notes:
   worker + date + start time. `cancelled`/`no-show`/`released` bookings
   do not block slots. The API also checks time-range overlap and blocked
   slots inside a transaction.
+- Branches: workers belong to one branch (`workers.branch_id`, defaults to
+  Branch 1) and bookings store the worker's branch (`bookings.branch_id`).
+  A branch used by workers/bookings cannot be deleted (FK RESTRICT + API
+  409); set it inactive instead.
 - Demo phone, email and images are placeholders — replace them from the
   owner dashboard (settings, services, workers, gallery) before going live.

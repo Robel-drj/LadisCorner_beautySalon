@@ -1,14 +1,15 @@
 export type Category = 'Hair' | 'Makeup' | 'Nails' | 'Bridal & Packages';
 export const CATEGORIES: Category[] = ['Hair', 'Makeup', 'Nails', 'Bridal & Packages'];
 export interface Service { id:string; name:string; category:Category; description:string; price:number; durationMin:number; imageUrl:string; active:boolean; popular?:boolean; }
-export interface Worker { id:string; name:string; role:string; specialties:Category[]; bio:string; rating:number; ratingAverage?:number; ratingCount?:number; imageUrl:string; active:boolean; days?:number[]; startTime?:string; endTime?:string; }
+export interface Branch { id:string; name:string; location:string; phone:string; hours:string; mapUrl:string; mapQuery:string; isActive:boolean; sortOrder:number; }
+export interface Worker { id:string; branchId?:string; branchName?:string; name:string; role:string; specialties:Category[]; bio:string; rating:number; ratingAverage?:number; ratingCount?:number; imageUrl:string; active:boolean; days?:number[]; startTime?:string; endTime?:string; }
 export interface WorkerRating { id:string; bookingId:string; workerId:string; workerName:string; serviceName:string; customerName:string; displayName:string; stars:number; comment:string; hidden:boolean; bookingDate:string; bookingTime:string; bookingCode:string; createdAt:string; updatedAt:string; }
 export interface WorkerRanking { id:string; name:string; role:string; imageUrl:string; active:boolean; ratingAverage:number; ratingCount:number; totalRatings:number; }
 export interface WorkerRatingsOverview { ranking:WorkerRanking[]; totalRatings:number; visibleRatings:number; recent:WorkerRating[]; }
 export interface GalleryItem { id:string; title:string; category:Category; imageUrl:string; caption:string; }
 export interface Review { id:string; name:string; area?:string; service:string; rating:number; text:string; }
 export type BookingStatus='pending'|'confirmed'|'cancelled'|'finished'|'no-show'|'released';
-export interface Booking { id:string; code:string; serviceId:string; workerId:string; date:string; time:string; customerName:string; phone:string; status:BookingStatus; notes?:string; walkIn?:boolean; }
+export interface Booking { id:string; code:string; serviceId:string; workerId:string; branchId?:string; branchName?:string; date:string; time:string; customerName:string; phone:string; status:BookingStatus; notes?:string; walkIn?:boolean; }
 export interface BlockedSlot { id:string; date:string; time:string; workerId:string; reason:string; }
 export interface WebsiteContent {
   topStripText:string; headerBrand:string; headerSubtitle:string;

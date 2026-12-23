@@ -1,6 +1,7 @@
 'use strict';
 
-const { notFound } = require('../../shared/errors');
+const { badRequest, notFound } = require('../../shared/errors');
+const branchesService = require('../branches/branches.service');
 const repository = require('./workers.repository');
 
 async function listPublic() {
@@ -19,11 +20,23 @@ async function getWorker(id) {
 
 async function createWorker(data) {
   const { id, ...fields } = data;
+  if (fields.branchId === undefined || fields.branchId === null) {
+    // Default to Branch 1 (the first branch).
+    fields.branchId = await branchesService.defaultBranchId();
+  } else {
+    await branchesService.requireBranch(fields.branchId);
+  }
   return repository.createWorker(fields);
 }
 
 async function updateWorker(id, data) {
   const { id: _ignored, ...fields } = data;
+  if (fields.branchId !== undefined) {
+    if (fields.branchId === null) {
+      throw badRequest('branchId is required: a worker must belong to a branch.');
+    }
+    await branchesService.requireBranch(fields.branchId);
+  }
   const worker = await repository.updateWorker(id, fields);
   if (!worker) throw notFound('Worker not found.');
   return worker;

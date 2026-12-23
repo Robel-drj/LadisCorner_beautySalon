@@ -22,6 +22,13 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
           <option value="">All statuses</option>
           @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
         </select>
+        <select [(ngModel)]="branchFilter" (ngModelChange)="onBranchFilter($event)"
+                style="max-width:220px" aria-label="Filter by branch">
+          <option value="">All branches</option>
+          @for (b of store.allBranches(); track b.id) {
+            <option [value]="b.id">{{ b.name }}{{ b.isActive ? '' : ' (inactive)' }}</option>
+          }
+        </select>
         <button class="btn small ghost" (click)="filterDate = ''">Show all dates</button>
       </div>
 
@@ -35,7 +42,10 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
               <td>{{ b.customerName }}<br><span class="muted">{{ b.phone }}</span>
                   @if (b.walkIn) { <br><span class="badge">walk-in</span> }</td>
               <td>{{ store.serviceName(b.serviceId) }}<br>
-                  <span class="muted">{{ store.workerName(b.workerId) }}</span></td>
+                  <span class="muted">{{ store.workerName(b.workerId) }}</span>
+                  @if (store.bookingBranchLabel(b)) {
+                    <br><span class="badge">{{ store.bookingBranchLabel(b) }}</span>
+                  }</td>
               <td><span class="badge">{{ b.status }}</span></td>
               <td>
                 <div class="row acts">
@@ -78,16 +88,24 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
         <select name="ws" [(ngModel)]="walk.serviceId">
           @for (s of store.services(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }
         </select>
-        <label>Stylist</label>
-        <select name="ww" [(ngModel)]="walk.workerId">
-          <option value="any">Any available</option>
-          @for (w of store.workers(); track w.id) { <option [value]="w.id">{{ w.name }}</option> }
+        <label>Branch</label>
+        <select name="wb" [(ngModel)]="walk.branchId" (ngModelChange)="onWalkBranch($event)" required>
+          <option value="" disabled>Choose branch</option>
+          @for (b of store.activeBranches(); track b.id) { <option [value]="b.id">{{ b.name }}</option> }
         </select>
+        <label>Stylist</label>
+        <select name="ww" [(ngModel)]="walk.workerId" [disabled]="!walk.branchId">
+          <option value="any">{{ walk.branchId ? 'Any available at this branch' : 'Choose a branch first' }}</option>
+          @for (w of walkWorkers(); track w.id) { <option [value]="w.id">{{ w.name }}</option> }
+        </select>
+        @if (walk.branchId && walkWorkers().length === 0) {
+          <p class="error">No workers at this branch yet — add one in the Workers tab.</p>
+        }
         <label>Date</label><input type="date" name="wd" [(ngModel)]="walk.date" required>
         <label>Time</label>
         <select name="wt" [(ngModel)]="walk.time">
           @for (t of store.slots(); track t) {
-            <option [value]="t" [disabled]="store.isSlotTaken(walk.date, t, walk.workerId)">{{ bothTimes(t) }}</option>
+            <option [value]="t" [disabled]="store.isSlotTaken(walk.date, t, walk.workerId, walk.branchId)">{{ bothTimes(t) }}</option>
           }
         </select>
         <p style="margin-top:16px"><button class="btn" type="submit">Add walk-in booking</button></p>
@@ -121,27 +139,43 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
     .two { grid-template-columns: 1fr 1fr; align-items: start; }
     .scroll { overflow-x: auto; } .acts .btn { padding: 5px 10px; }
     @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
+  .error { color: #b3261e; font-weight: 600; }
   @media(max-width:767px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.row input,.row select{max-width:none!important;flex:1 1 150px}.acts{display:flex;flex-wrap:wrap;gap:6px}.acts .btn{min-height:44px;padding:8px 12px}td{min-width:130px}}`],
 })
 export class BookingsAdminComponent {
   statuses: BookingStatus[] = ['pending', 'confirmed', 'finished', 'cancelled', 'no-show', 'released'];
   filterDate = new Date().toISOString().slice(0, 10);
-  statusFilter = '';
+  statusFilter = ''; branchFilter = '';
   movingId = signal(''); moveDate = ''; moveTime = '';
-  walk = { name: '', phone: '', serviceId: '', workerId: 'any',
+  walk = { name: '', phone: '', serviceId: '', workerId: 'any', branchId: '',
            date: new Date().toISOString().slice(0, 10), time: '09:00' };
   blk = { date: new Date().toISOString().slice(0, 10), time: '13:00', workerId: 'any', reason: '' };
 
   filtered(): Booking[] {
     return this.store.bookings()
       .filter((b) => (!this.filterDate || b.date === this.filterDate) &&
-                     (!this.statusFilter || b.status === this.statusFilter))
+                     (!this.statusFilter || b.status === this.statusFilter) &&
+                     (!this.branchFilter || b.branchId === this.branchFilter))
       .sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`));
   }
 
   constructor(public store: StoreService) {
+    void store.reloadOwnerBookings(); // fresh DB bookings + blocked slots
+    void store.reloadOwnerBranches();
     this.walk.serviceId = store.services()[0]?.id ?? '';
     this.walk.time = store.slots()[0] ?? '09:00';
+    this.walk.branchId = store.activeBranches()[0]?.id ?? '';
+  }
+  /** Server-side branch filter (?branchId=); local filter above also
+   * applies so walk-ins added here respect it immediately. */
+  onBranchFilter(branchId: string): void {
+    this.branchFilter = branchId;
+    void this.store.reloadOwnerBookings(branchId || undefined);
+  }
+  walkWorkers() { return this.store.workersForBranch(this.walk.branchId); }
+  onWalkBranch(branchId: string): void {
+    this.walk.branchId = branchId;
+    this.walk.workerId = 'any'; // workers belong to one branch only
   }
   bothDates(iso: string): string { return formatBothCalendars(iso); }
   bothTimes(t: string): string { return formatBothTimes(t); }
@@ -157,8 +191,17 @@ export class BookingsAdminComponent {
     this.movingId.set('');
   }
   addWalkIn(): void {
-    if (!this.walk.name.trim() || !this.walk.serviceId) return;
+    // Resolve a placeholder id if real branches loaded after opening,
+    // and never save a worker from a different branch than chosen.
+    this.walk.branchId = this.store.branchById(this.walk.branchId)?.id
+      ?? this.store.resolveBranchId(this.walk.branchId);
+    if (!this.walk.name.trim() || !this.walk.serviceId || !this.walk.branchId) return;
+    if (this.walk.workerId !== 'any'
+        && !this.walkWorkers().some((w) => w.id === this.walk.workerId)) {
+      this.walk.workerId = 'any';
+    }
     this.store.addWalkIn({ serviceId: this.walk.serviceId, workerId: this.walk.workerId,
+      branchId: this.walk.branchId,
       date: this.walk.date, time: this.walk.time,
       customerName: this.walk.name.trim(), phone: this.walk.phone.trim() });
     this.walk.name = ''; this.walk.phone = ''; this.filterDate = this.walk.date;

@@ -40,7 +40,7 @@ const blank = (): GalleryItem => ({ id: '', title: '', category: 'Hair',
     <div class="gallery" style="margin-top:20px">
       @for (g of store.gallery(); track g.id) {
         <figure class="card">
-          <app-picture [src]="g.imageUrl" [alt]="g.title" size="thumb" [focus]="g.category === 'Nails' ? 'nails' : 'person'" />
+          <app-picture [src]="g.imageUrl" [alt]="g.title" size="owner-gallery" [focus]="g.category === 'Nails' ? 'nails' : 'person'" />
           <figcaption><strong>{{ g.title }}</strong> <span class="badge">{{ g.category }}</span><br>
             <span class="muted">{{ g.caption }}</span></figcaption>
           <p class="row">

@@ -9,6 +9,7 @@ const {
 const { normalizePhone, generateBookingCode } = require('../../shared/utils');
 const settingsService = require('../salon-settings/salon-settings.service');
 const servicesRepository = require('../services/services.repository');
+const branchesService = require('../branches/branches.service');
 const repository = require('./bookings.repository');
 const { HELD_STATUSES } = require('./bookings.constants');
 
@@ -25,6 +26,26 @@ async function workerCanDoService(client, worker, service) {
   const specialties = worker.specialties || [];
   if (specialties.length > 0) return specialties.includes(service.category);
   return linked.length === 0;
+}
+
+/**
+ * Resolve the booking's branch: the requested branchId when sent, otherwise
+ * derived from the worker. The branch must exist, be active, and be the
+ * branch the worker belongs to. Returns the branch.
+ */
+async function resolveBookingBranch(client, worker, requestedBranchId) {
+  const branchId = requestedBranchId ?? worker.branchId;
+  if (branchId === null || branchId === undefined) {
+    throw badRequest('Selected worker has no branch. Please choose another worker.');
+  }
+  const branch = await branchesService.requireActiveBranch(branchId, client);
+  if (Number(worker.branchId) !== Number(branch.id)) {
+    throw badRequest(
+      `${worker.name} does not work at ${branch.name}. `
+      + 'Please choose a worker from that branch.',
+    );
+  }
+  return branch;
 }
 
 async function assertSlotFree(client, { workerId, date, start, end, excludeId, force }) {
@@ -87,9 +108,19 @@ async function createBooking(input, { owner = false, walkIn = false } = {}) {
     }
     if (!owner) assertPublicSchedule(settings, { date: input.date, time: input.time, endTime });
 
+    const requestedBranchId = input.branchId ?? null;
+    // A named branch must exist and be active, whichever worker is picked.
+    if (requestedBranchId !== null) {
+      await branchesService.requireActiveBranch(requestedBranchId, client);
+    }
+
     let worker = null;
+    let branch = null;
     if (input.workerId === 'any' || input.workerId === undefined) {
-      const candidates = await repository.lockActiveWorkers(client);
+      const candidates = (await repository.lockActiveWorkers(client))
+        .filter((candidate) => candidate.branchActive
+          && (requestedBranchId === null
+            || Number(candidate.branchId) === Number(requestedBranchId)));
       for (const candidate of candidates) {
         // eslint-disable-next-line no-await-in-loop
         if (!(await workerCanDoService(client, candidate, service))) continue;
@@ -108,10 +139,14 @@ async function createBooking(input, { owner = false, walkIn = false } = {}) {
       if (!worker) {
         throw conflict('No worker is available at that date and time. Please choose another time.');
       }
+      branch = await resolveBookingBranch(client, worker, requestedBranchId);
     } else {
       worker = await repository.lockWorker(client, input.workerId);
       if (!worker) throw badRequest('Selected worker does not exist.');
       if (!worker.active && !owner) throw badRequest('Selected worker is not available.');
+      // Derive the branch from the worker when none was sent; a sent
+      // branchId must be active and match the worker's branch.
+      branch = await resolveBookingBranch(client, worker, requestedBranchId);
       if (!(owner && input.force) && !(await workerCanDoService(client, worker, service))) {
         throw badRequest(`${worker.name} does not offer ${service.name}. Please choose another worker.`);
       }
@@ -126,6 +161,7 @@ async function createBooking(input, { owner = false, walkIn = false } = {}) {
     const data = {
       serviceId: Number(service.id),
       workerId: worker.id,
+      branchId: Number(branch.id),
       date: input.date,
       time: input.time,
       endTime,
@@ -239,7 +275,7 @@ async function changeStatus(id, action) {
 }
 
 /** Move (and optionally reassign) a booking, re-checking conflicts. */
-async function moveBooking(id, { date, time, workerId, force }, extraFields = {}) {
+async function moveBooking(id, { date, time, workerId, branchId, force }, extraFields = {}) {
   await withTransaction(async (client) => {
     const booking = await repository.lockBooking(client, id);
     if (!booking) throw notFound('Booking not found.');
@@ -252,6 +288,20 @@ async function moveBooking(id, { date, time, workerId, force }, extraFields = {}
       ? workerId : Number(booking.workerId);
     const worker = await repository.lockWorker(client, targetWorkerId);
     if (!worker) throw badRequest('Selected worker does not exist.');
+
+    // The booking's branch follows its worker. Validate existence/active/
+    // match when a branchId is sent or the worker's branch differs from the
+    // booking's current branch; a plain time move within a branch that has
+    // since been deactivated still works.
+    const requestedBranchId = branchId ?? extraFields.branchId ?? null;
+    let targetBranchId = Number(booking.branchId);
+    if (requestedBranchId !== null
+        || Number(worker.branchId) !== Number(booking.branchId)) {
+      const branch = await resolveBookingBranch(client, worker, requestedBranchId);
+      targetBranchId = Number(branch.id);
+    }
+    delete extraFields.branchId;
+
     if (!force && !(await workerCanDoService(client, worker, service))) {
       throw badRequest(`${worker.name} does not offer ${service.name}.`);
     }
@@ -274,6 +324,7 @@ async function moveBooking(id, { date, time, workerId, force }, extraFields = {}
       ...extraFields,
       serviceId,
       workerId: targetWorkerId,
+      branchId: targetBranchId,
       date,
       time,
       endTime,
@@ -293,15 +344,17 @@ async function updateBooking(id, data) {
   if (walkIn !== undefined) fields.walkIn = walkIn;
 
   const movesSlot = fields.date !== undefined || fields.time !== undefined
-    || fields.workerId !== undefined || fields.serviceId !== undefined;
+    || fields.workerId !== undefined || fields.serviceId !== undefined
+    || fields.branchId !== undefined;
 
   if (movesSlot) {
     const current = await getBooking(id);
-    const { date, time, workerId, ...rest } = fields;
+    const { date, time, workerId, branchId, ...rest } = fields;
     return moveBooking(id, {
       date: date || current.date,
       time: time || current.time,
       workerId: workerId !== undefined ? workerId : Number(current.workerId),
+      branchId,
       force,
     }, rest);
   }
@@ -358,4 +411,5 @@ module.exports = {
   createBooking, lookupBooking, cancelBookingByCode, listBookings, getBooking,
   changeStatus, moveBooking, updateBooking, deleteBooking,
   listBlockedSlots, createBlockedSlot, deleteBlockedSlot, workerCanDoService,
+  resolveBookingBranch,
 };

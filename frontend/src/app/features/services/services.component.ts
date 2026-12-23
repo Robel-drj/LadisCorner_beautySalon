@@ -26,7 +26,7 @@ import { PictureComponent } from '../../shared/picture.component';
         @for (s of filtered(); track s.id) {
           <article class="card service-card">
             <div class="pic">
-              <app-picture [src]="s.imageUrl" [alt]="s.name" size="card" [focus]="s.category === 'Nails' ? 'nails' : 'person'" />
+              <app-picture [src]="s.imageUrl" [alt]="s.name" size="service" [focus]="s.category === 'Nails' ? 'nails' : 'person'" />
               <span class="pic-chip">{{ s.category }}</span>
               @if (s.popular) { <span class="pic-chip popular-chip">Popular</span> }
             </div>

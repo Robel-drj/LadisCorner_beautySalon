@@ -45,8 +45,9 @@ export class ScrollRevealService {
     'main .bookcard',
     'main .upcoming',
     'main .cancelbox',
-    'main section#visit > div:first-child',
-    'main section#visit > div:last-child > h2',
+    'main .branch-card',
+    'main section#visit .visit-grid > div:first-child',
+    'main section#visit .visit-grid > div:last-child > h2',
     'main details.faq',
     'footer .foot > div',
   ].join(',');

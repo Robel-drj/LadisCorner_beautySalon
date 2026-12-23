@@ -52,12 +52,12 @@ Public (no login):
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/site` (also `/api/public/site`) | settings, theme, services, workers, gallery, reviews, faqs |
+| GET | `/api/site` (also `/api/public/site`) | settings, theme, services, workers, gallery, reviews, faqs, branches (active) |
 | GET | `/api/settings`, `/api/theme` | salon content / theme colours |
-| GET | `/api/services`, `/api/workers`, `/api/gallery`, `/api/reviews`, `/api/faqs` | active/published only; `?category=` on services/gallery |
+| GET | `/api/services`, `/api/workers`, `/api/gallery`, `/api/reviews`, `/api/faqs`, `/api/branches` | active/published only; `?category=` on services/gallery; workers include `branchId` + `branchName` |
 | GET | `/api/services/:id`, `/api/workers/:id`, `/api/gallery/:id` | |
-| GET | `/api/availability?date=YYYY-MM-DD&workerId=&serviceId=` | slots with `available` + `availableWorkerIds`; `workerId=any` allowed |
-| POST | `/api/bookings` | `{serviceId, workerId\|"any", date, time, customerName, phone, email?, notes?}` → booking with `code`, status `pending` |
+| GET | `/api/availability?date=YYYY-MM-DD&workerId=&serviceId=&branchId=` | slots with `available` + `availableWorkerIds`; `workerId=any` allowed |
+| POST | `/api/bookings` | `{serviceId, workerId\|"any", branchId?, date, time, customerName, phone, email?, notes?} — `branchId` derived from the worker when omitted; must be active and match the worker's branch` → booking with `code`, status `pending` |
 | POST | `/api/bookings/cancel` | `{code, phone}` |
 | POST | `/api/bookings/lookup` | `{code, phone}` → booking |
 
@@ -66,21 +66,22 @@ with `{username, password}` or `{email, password}`; `GET /api/auth/me`):
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET/POST | `/api/owner/bookings` | filters `date, from, to, status, workerId, serviceId, q`; POST creates a manual booking |
+| GET/POST | `/api/owner/bookings` | filters `date, from, to, status, workerId, branchId, serviceId, q`; POST creates a manual booking |
 | POST | `/api/owner/bookings/walk-in` | confirmed walk-in booking |
-| GET/PUT/PATCH/DELETE | `/api/owner/bookings/:id` | PATCH accepts `status`, `date`, `time`, `workerId`, customer fields |
+| GET/PUT/PATCH/DELETE | `/api/owner/bookings/:id` | PATCH accepts `status`, `date`, `time`, `workerId`, `branchId`, customer fields |
 | POST/PATCH | `/api/owner/bookings/:id/confirm\|cancel\|finish\|no-show\|release` | status actions |
 | PATCH/POST | `/api/owner/bookings/:id/move` | `{date, time, workerId?}` with conflict check |
 | GET/POST | `/api/owner/blocked-slots` | `{date, time, endTime?\|durationMin?, workerId\|"any", reason}` |
 | DELETE | `/api/owner/blocked-slots/:id` | |
-| GET/POST, PUT/PATCH/DELETE `/:id` | `/api/owner/services`, `/workers`, `/gallery`, `/reviews`, `/faqs` | full CRUD incl. inactive/unpublished |
+| GET/POST, PUT/PATCH/DELETE `/:id` | `/api/owner/services`, `/workers`, `/gallery`, `/reviews`, `/faqs`, `/branches` | full CRUD incl. inactive/unpublished; deleting a branch in use by workers/bookings is refused (409); worker create/update accept `branchId` (default Branch 1) |
 | GET/PUT/PATCH | `/api/owner/settings`, `/api/owner/theme` | partial updates merge |
 | POST | `/api/owner/uploads` | multipart field `image` (or `file`); JPEG/PNG/WebP/GIF, size limit `MAX_UPLOAD_MB`; returns `{url, path, imageUrl}` |
 | DELETE | `/api/owner/uploads/:filename` | |
 
 Field shapes match the frontend models, e.g. a service is
 `{id, name, category, description, price, durationMin, imageUrl, active}`,
-a booking is `{id, code, serviceId, workerId, date, time, endTime,
+a branch is `{id, name, location, phone, hours, mapUrl, mapQuery, isActive, sortOrder}`,
+a booking is `{id, code, serviceId, workerId, branchId, branchName, date, time, endTime,
 customerName, phone, status, notes, walkIn, ...}` with status one of
 `pending, confirmed, finished, cancelled, no-show, released`.
 `imageUrl` fields accept a full `https://` URL, an uploaded

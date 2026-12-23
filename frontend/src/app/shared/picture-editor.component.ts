@@ -83,9 +83,17 @@ import {
     .frame:active { cursor: grabbing; }
     .frame img { width: 100%; height: 100%; display: block; object-fit: cover;
       pointer-events: none; }
-    .frame.hero { height: min(64vh, 580px); } .frame.wide { height: 360px; }
-    .frame.gallery { height: 240px; } .frame.card { height: 240px; }
-    .frame.team { height: 190px; } .frame.door { height: 240px; } .frame.preview { height: 220px; }
+    /* Exact customer-site aspect ratios: same crop in owner preview.
+       Width is capped at the customer frame width; aspect-ratio keeps
+       the crop identical even when the owner form is narrower. */
+    .frame.hero { max-width: 500px; height: auto; aspect-ratio: 500 / 580; }
+    .frame.wide { max-width: 720px; height: auto; aspect-ratio: 720 / 360; }
+    .frame.gallery { max-width: 470px; height: auto; aspect-ratio: 470 / 420; }
+    .frame.card { max-width: 470px; height: auto; aspect-ratio: 470 / 240; }
+    .frame.service { max-width: 470px; height: auto; aspect-ratio: 470 / 420; }
+    .frame.team { max-width: 350px; height: auto; aspect-ratio: 350 / 190; }
+    .frame.door { max-width: 470px; height: auto; aspect-ratio: 470 / 240; }
+    .frame.preview { height: 220px; }
     .draghint { position: absolute; left: 10px; bottom: 10px; padding: 4px 10px;
       border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; font-size: .85em; }
     .controls { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
@@ -94,9 +102,8 @@ import {
     .sliders input { width: 100%; }
     .ok { color: #176b2c; font-weight: 600; } .err { color: #b3261e; font-weight: 600; }
     @media (max-width: 767px) {
-      .frame.hero { height: 440px; } .frame.wide { height: 230px; }
-      .frame.gallery { height: 158px; } .frame.card { height: 158px; }
-      .frame.team { height: 132px; } .frame.door { height: 160px; } .frame.preview { height: 200px; }
+      /* Keep customer aspect ratio on phones too (no wider crop). */
+      .frame.preview { height: 200px; }
       .controls { flex-wrap: wrap; } .controls .btn { min-height:44px; } .sliders { flex-direction:column; gap:12px; } input[type=range]{min-height:44px} .frame{max-width:100%}
     }`],
 })

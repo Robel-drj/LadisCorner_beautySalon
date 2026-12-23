@@ -1,0 +1,22 @@
+{
+  "/api": {
+    "target": "http://localhost:3000",
+    "secure": false,
+    "changeOrigin": true,
+    "logLevel": "warn",
+    "headers": {
+      "origin": "http://localhost:4200",
+      "referer": "http://localhost:4200/"
+    }
+  },
+  "/uploads": {
+    "target": "http://localhost:3000",
+    "secure": false,
+    "changeOrigin": true,
+    "logLevel": "warn",
+    "headers": {
+      "origin": "http://localhost:4200",
+      "referer": "http://localhost:4200/"
+    }
+  }
+}

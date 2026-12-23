@@ -1,5 +1,4 @@
 import { Component, Input } from '@angular/core';
-import { environment } from '../../environments/environment';
 
 export type PictureFocus = 'person' | 'nails' | 'interior' | 'center';
 
@@ -46,19 +45,34 @@ export type PictureFocus = 'person' | 'nails' | 'interior' | 'center';
     /* A gentle zoom on the compact service/gallery cards only. The
        owner's saved zoom stays underneath it. */
     .frame.card:hover .focused,
+    .frame.service:hover .focused,
     .frame.gallery:hover .focused {
       transform: scale(calc(var(--owner-zoom, 1) * 1.045));
     }
     @media (prefers-reduced-motion: reduce) {
       .focused { transition: none; }
       .frame.card:hover .focused,
+    .frame.service:hover .focused,
       .frame.gallery:hover .focused { transform: scale(var(--owner-zoom, 1)); }
     }
     /* Balanced heights by section (desktop) */
     .frame.hero    { height: min(64vh, 580px); }
     .frame.door    { height: 240px; }
-    .frame.card    { height: 240px; } /* Our services = Recent work */
-    .frame.gallery { height: 240px; }
+    .frame.card    { height: 240px; }
+    .frame.service { height: 420px; } /* Our services: tall portrait-friendly */
+    /* Owner Services & prices list: same 470×420 customer crop, centred
+       in the owner card and scaled down without changing aspect. */
+    .frame.owner-service {
+      width: min(470px, 100%); height: auto; aspect-ratio: 470 / 420;
+      margin: 0 auto;
+    }
+    .frame.gallery { height: 420px; } /* Recent work: same tall portrait as Our services */
+    /* Owner Gallery list: same 470×420 customer crop, centred
+       in the owner card and scaled down without changing aspect. */
+    .frame.owner-gallery {
+      width: min(470px, 100%); height: auto; aspect-ratio: 470 / 420;
+      margin: 0 auto;
+    }
     .frame.team    { height: 190px; } /* Meet the girls: compact */
     .frame.wide    { height: 360px; }
     .frame.preview { height: 220px; }
@@ -67,8 +81,9 @@ export type PictureFocus = 'person' | 'nails' | 'interior' | 'center';
     @media (max-width: 767px) {
       .frame.hero    { height: 440px; }
       .frame.door    { height: 160px; }
-      .frame.card    { height: 158px; } /* Our services = Recent work */
-      .frame.gallery { height: 158px; }
+      .frame.card    { height: 158px; }
+      .frame.service { height: 260px; } /* Our services portrait */
+      .frame.gallery { height: 260px; } /* Recent work portrait, same as services */
       .frame.team    { height: 132px; }
       .frame.wide    { height: 230px; }
       .frame.preview { height: 200px; }
@@ -79,7 +94,7 @@ export type PictureFocus = 'person' | 'nails' | 'interior' | 'center';
 export class PictureComponent {
   @Input({ required: true }) src = '';
   @Input() alt = '';
-  /** Section size: hero | door | card | gallery | team | wide | preview | thumb */
+  /** Section size: hero | door | card | service | owner-service | gallery | owner-gallery | team | wide | preview | thumb */
   @Input() size = 'card';
   /** Subject focus: person (head/shoulders) | nails | interior | center.
    *  When omitted it is inferred from the file name, defaulting to person. */
@@ -160,12 +175,13 @@ export function withPictureFrame(src: string, frame: PictureFrame): string {
   return `${clean}#focus=${clamp01(frame.x).toFixed(3)},${clamp01(frame.y).toFixed(3)},${clampZoom(frame.zoom).toFixed(2)}`;
 }
 
-/** Uploaded pictures live on the backend (/uploads/...), not the frontend origin. */
+/**
+ * Uploaded pictures keep their relative /uploads/... path. The Angular
+ * dev-server proxy forwards /uploads to the backend, so the same path
+ * works on localhost and through the single frontend ngrok tunnel.
+ */
 export function resolvePictureSrc(src?: string | null): string {
-  const clean = stripPictureFrame(src);
-  if (!clean.startsWith('/uploads/')) return clean;
-  try { return new URL(environment.apiBaseUrl).origin + clean; }
-  catch { return clean; }
+  return stripPictureFrame(src);
 }
 
 /**
