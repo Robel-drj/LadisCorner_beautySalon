@@ -26,7 +26,7 @@ beauty-salon/
                             reviews, faqs, salon-settings, uploads, public
     src/scripts/            migrate, seed, syntax check
     tests/                  backend tests
-    uploads/                owner-uploaded pictures at runtime
+    uploads/                local-dev owner uploads (production uses Cloudinary)
   database/
     migrations/             PostgreSQL schema
     seeds/                  demo salon content
@@ -112,7 +112,7 @@ Changes saved through the API/database appear on the customer website.
 ## Pictures
 
 - Demo pictures are original SVG placeholders in `frontend/src/assets/`; replace them with the client's real photos.
-- Owner can use image URLs or upload pictures through the backend upload endpoint.
+- Owner can use image URLs or upload pictures through the backend upload endpoint. Production uploads are stored permanently in Cloudinary (`CLOUDINARY_*` backend env vars); local development without those values uses `backend/uploads/`.
 - Pictures display in full with `object-fit: contain` over a soft blurred matching backdrop: no cropping and no stretching.
 
 ## Tests

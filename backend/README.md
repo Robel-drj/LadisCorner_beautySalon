@@ -36,11 +36,11 @@ src/
     bookings/        bookings, availability, blocked slots, conflict prevention
     services/  workers/  gallery/  reviews/  faqs/
     salon-settings/  site content, opening hours, theme
-    uploads/         owner image uploads (multer -> backend/uploads/)
+    uploads/         owner image uploads (multer -> Cloudinary; local disk fallback in dev)
     public/          GET /site aggregate
   scripts/      migrate.js, seed.js, check-syntax.js
 tests/          node:test suites (no DB required)
-uploads/        uploaded images, served at /uploads/<file>
+uploads/        local-dev uploaded images, served at /uploads/<file>
 ```
 
 Each module is `*.routes.js` → `*.controller.js` → `*.service.js` →
@@ -75,8 +75,8 @@ with `{username, password}` or `{email, password}`; `GET /api/auth/me`):
 | DELETE | `/api/owner/blocked-slots/:id` | |
 | GET/POST, PUT/PATCH/DELETE `/:id` | `/api/owner/services`, `/workers`, `/gallery`, `/reviews`, `/faqs`, `/branches` | full CRUD incl. inactive/unpublished; deleting a branch in use by workers/bookings is refused (409); worker create/update accept `branchId` (default Branch 1) |
 | GET/PUT/PATCH | `/api/owner/settings`, `/api/owner/theme` | partial updates merge |
-| POST | `/api/owner/uploads` | multipart field `image` (or `file`); JPEG/PNG/WebP/GIF, size limit `MAX_UPLOAD_MB`; returns `{url, path, imageUrl}` |
-| DELETE | `/api/owner/uploads/:filename` | |
+| POST | `/api/owner/uploads` | multipart field `image` (or `file`); JPEG/PNG/WebP/GIF, size limit `MAX_UPLOAD_MB`; production uploads to Cloudinary and returns its `secure_url` as `{url, path, imageUrl}` plus `publicId` |
+| DELETE | `/api/owner/uploads/:filenameOrPublicIdOrEncodedUrl` | deletes the Cloudinary picture (or local-dev file); a stored `secure_url#focus=...` may be URL-encoded |
 
 Field shapes match the frontend models, e.g. a service is
 `{id, name, category, description, price, durationMin, imageUrl, active}`,
@@ -88,6 +88,17 @@ customerName, phone, status, notes, walkIn, ...}` with status one of
 `/uploads/...` path, or a frontend `assets/...` path. Client-side
 temporary IDs in create/update bodies are accepted and ignored; use the
 ID from the response.
+
+## Picture storage
+
+Production owner uploads go to Cloudinary so pictures survive Render
+restarts/redeploys. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`,
+`CLOUDINARY_API_SECRET`, and optionally `CLOUDINARY_FOLDER=beauty-salon`
+in the backend host environment. Keep the API secret backend-only; never
+commit it or put it in the frontend. If Cloudinary is missing or partly
+configured in production, uploads fail with a clear error instead of using
+temporary disk. Local development with no Cloudinary values uses
+`backend/uploads/`.
 
 ## Booking conflicts
 

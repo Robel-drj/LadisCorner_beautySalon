@@ -1,0 +1,91 @@
+Ladies Corner Beauty Salon — deployment steps
+
+Recommended easy setup:
+- Database: PostgreSQL on Render or Railway
+- Backend: Render or Railway (Node web service)
+- Frontend: Vercel or Netlify (Angular static site)
+- Uploaded pictures: Cloudinary permanent storage. Create a free Cloudinary account and set the CLOUDINARY_* backend env vars below. Without them, production uploads fail instead of using temporary disk.
+
+BEFORE DEPLOY
+1. Clean private values
+   - File: backend/.env.example
+   - Remove any real password/secret. Keep placeholders only.
+   - Real values go only in backend/.env locally, and in the hosting website Environment Variables online.
+   - Never upload/share backend/.env.
+
+2. Replace placeholders
+   - Client real phone, location, prices, workers, hours, pictures.
+   - Owner username/password must be strong and private.
+
+3. Test locally first
+   - Backend terminal: cd backend -> npm run migrate -> npm run dev
+   - Frontend terminal: cd frontend -> npm start
+   - Test: booking, same time disabled, owner finish/release, Ethiopian time, picture upload/save, restart and booking still shows.
+
+STEP 1 — CREATE ONLINE POSTGRESQL DATABASE
+4. On Render/Railway create PostgreSQL database.
+5. Copy its DATABASE_URL. Keep it private. Do not send it in chat.
+
+STEP 2 — DEPLOY BACKEND
+6. Put project on GitHub private repo. Make sure .gitignore includes: backend/.env, node_modules, frontend/dist, backend/uploads (unless you intentionally keep sample uploads).
+7. Create Web Service from repo.
+   - Root directory: backend
+   - Build command: npm install
+   - Start command: npm start
+   - Node version: 18 or newer
+8. Add Environment Variables on hosting website:
+   NODE_ENV=production
+   DATABASE_URL=<online database url>
+   DATABASE_SSL=true
+   JWT_SECRET=<long random secret you create>
+   CORS_ORIGIN=<frontend public url, add after frontend deploy>
+   SALON_TIMEZONE=Africa/Addis_Ababa
+   OWNER_USERNAME=<owner username>
+   OWNER_PASSWORD=<strong owner password>
+   OWNER_NAME=Ladies Corner Beauty Salon
+   TRUST_PROXY=true
+   MAX_UPLOAD_MB=5
+   CLOUDINARY_CLOUD_NAME=<Cloudinary cloud name>
+   CLOUDINARY_API_KEY=<Cloudinary API key>
+   CLOUDINARY_API_SECRET=<Cloudinary API secret - backend only, never GitHub/chat>
+   CLOUDINARY_FOLDER=beauty-salon
+9. Run migration once on backend host shell/console:
+   npm run migrate
+10. Run seed only first time if database is empty:
+    npm run seed
+    Warning: seed resets demo settings/services/workers/gallery and owner account from env. Do not run seed again after client edits.
+11. Open backend health/API URL in browser and confirm it responds. Example:
+    https://YOUR-BACKEND.onrender.com/api/settings
+
+STEP 3 — CONNECT FRONTEND TO BACKEND
+12. File: frontend/src/environments/environment.ts
+    Before production build, apiBaseUrl must point to online backend, example:
+    apiBaseUrl: 'https://YOUR-BACKEND.onrender.com/api'
+    Important: current local value http://hostname:3000/api will not work for public users.
+    Ask Jolly to make this change when you have backend URL, or change only that line yourself.
+13. Frontend build:
+    cd frontend
+    npm install
+    npm run build
+    Output folder: frontend/dist/ladies-corner-beauty-salon/browser
+
+STEP 4 — DEPLOY FRONTEND
+14. On Vercel/Netlify create site from repo.
+    - Root directory: frontend
+    - Build command: npm run build
+    - Output/publish directory: dist/ladies-corner-beauty-salon/browser
+15. Add SPA rewrite so /home, /booking, /owner/login work on refresh/direct open:
+    - Netlify file frontend/public/_redirects or publish _redirects: /* /index.html 200
+    - Vercel rewrites: all routes to /index.html
+    Ask Jolly to add the correct file for the host you choose.
+16. Copy frontend public URL. Go back to backend Environment Variables and set:
+    CORS_ORIGIN=https://YOUR-FRONTEND.vercel.app
+    Redeploy/restart backend.
+
+STEP 5 — FINAL TEST ON PUBLIC LINK
+17. Open public website on phone with mobile data, not only Wi-Fi.
+18. Test entry page, Visit site, Book now, Ethiopian/European calendar, booking save, same slot disabled, owner login, finish/release, picture upload, worker rating after finished booking.
+19. Restart/redeploy backend once and confirm bookings and uploaded pictures still appear. If upload fails, check the Cloudinary env vars on the backend host and redeploy.
+20. Send Jolly the public link. Then make QR code and test scan with phone.
+
+Useful for: public website customers can open from anywhere, owner dashboard works online, database bookings stay saved, and QR code opens the real website.

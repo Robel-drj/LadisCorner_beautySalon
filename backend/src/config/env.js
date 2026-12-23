@@ -1,6 +1,7 @@
 'use strict';
 
 const path = require('path');
+const { cloudinaryConfig } = require('../modules/uploads/uploads.storage');
 require('dotenv').config({ path: path.join(__dirname, '..', '..', '.env') });
 
 const nodeEnv = process.env.NODE_ENV || 'development';
@@ -32,6 +33,8 @@ module.exports = {
     ? uploadDirValue
     : path.join(backendRoot, uploadDirValue),
   maxUploadBytes: (Number(process.env.MAX_UPLOAD_MB) || 5) * 1024 * 1024,
+  // Permanent owner-picture storage. The API secret stays backend-only.
+  cloudinary: cloudinaryConfig(process.env),
   trustProxy: process.env.TRUST_PROXY === 'true',
   owner: {
     username: process.env.OWNER_USERNAME || 'owner',
