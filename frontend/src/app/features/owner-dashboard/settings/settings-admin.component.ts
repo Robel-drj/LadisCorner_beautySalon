@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { StoreService } from '../../../core/store.service';
 import { SalonSettings } from '../../../core/models';
+import { mergeContent } from '../../../core/website-content';
 import { PictureEditorComponent } from '../../../shared/picture-editor.component';
 
 @Component({
@@ -22,8 +23,10 @@ import { PictureEditorComponent } from '../../../shared/picture-editor.component
       <label>Or paste a main photo URL</label>
       <input name="hero" [(ngModel)]="form.heroImageUrl">
       <div class="grid two">
-        <div><label>Opening time</label><input type="time" name="ot" [(ngModel)]="form.openTime" required></div>
-        <div><label>Closing time</label><input type="time" name="ct" [(ngModel)]="form.closeTime" required></div>
+        <div><label>Opening time (Mon–Sat)</label><input type="time" name="ot" [(ngModel)]="form.openTime" required></div>
+        <div><label>Closing time (Mon–Sat)</label><input type="time" name="ct" [(ngModel)]="form.closeTime" required></div>
+        <div><label>Sunday opening time</label><input type="time" name="sot" [(ngModel)]="sundayOpen" required></div>
+        <div><label>Sunday closing time</label><input type="time" name="sct" [(ngModel)]="sundayClose" required></div>
         <div><label>Booking slot length (minutes)</label>
           <input type="number" name="sm" min="15" step="15" [(ngModel)]="form.slotMinutes"></div>
       </div>
@@ -34,12 +37,16 @@ import { PictureEditorComponent } from '../../../shared/picture-editor.component
                   (click)="toggleDay(d.value)">{{ d.label }}</button>
         }
       </div>
-      <p class="muted">Customers see “Open now / Closed now” from these hours, and can only
-        book slots between opening and closing on open days.</p>
+      <p class="muted">Customers see these hours in Ethiopian and European time:<br>
+        Mon–Sat {{ store.hoursRange(form.openTime, form.closeTime) }}<br>
+        Sunday {{ store.hoursRange(sundayOpen, sundayClose) }}<br>
+        “Open now / Closed now” and booking times use the same hours.
+        Sunday hours must be inside the Mon–Sat hours.</p>
       @if (msg()) { <p class="ok">{{ msg() }}</p> }
-      <p style="margin-top:16px"><button class="btn" type="submit" [disabled]="uploading()">{{ uploading() ? 'Uploading photo…' : 'Save settings' }}</button></p>
+      @if (error()) { <p class="err">{{ error() }}</p> }
+      <p style="margin-top:16px"><button class="btn" type="submit" [disabled]="uploading() || busy()">{{ uploading() ? 'Uploading photo…' : busy() ? 'Saving…' : 'Save settings' }}</button></p>
     </form>`,
-  styles: [`.two { grid-template-columns: 1fr 1fr; } .ok { color: #176b2c; font-weight: 600; }
+  styles: [`.two { grid-template-columns: 1fr 1fr; } .ok { color: #176b2c; font-weight: 600; } .err { color: #b3261e; font-weight: 600; overflow-wrap: anywhere; }
     @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }`],
 })
 export class SettingsAdminComponent {
@@ -49,17 +56,37 @@ export class SettingsAdminComponent {
     { value: 0, label: 'Sun' },
   ];
   form: SalonSettings;
-  msg = signal(''); uploading = signal(false);
-  constructor(private store: StoreService) {
+  sundayOpen = '10:00'; sundayClose = '18:00';
+  msg = signal(''); error = signal(''); uploading = signal(false); busy = signal(false);
+  constructor(public store: StoreService) {
     this.form = { ...store.settings(), openDays: [...store.settings().openDays],
+      content: mergeContent(store.settings().content),
       heroImageUrl: store.settings().heroImageUrl || 'assets/photos/hair-1.jpg' };
+    const sunday = store.sundayHours(this.form);
+    this.sundayOpen = sunday.open; this.sundayClose = sunday.close;
   }
   toggleDay(d: number): void {
     this.form.openDays = this.form.openDays.includes(d)
       ? this.form.openDays.filter((x) => x !== d) : [...this.form.openDays, d].sort();
   }
-  save(): void {
-    this.store.saveSettings({ ...this.form });
-    this.msg.set('Settings saved — the customer site now uses them.');
+  async save(): Promise<void> {
+    if (this.busy()) return;
+    this.msg.set(''); this.error.set(''); this.busy.set(true);
+    try {
+      const content = mergeContent(this.form.content);
+      content.sundayHours = `${this.sundayOpen}–${this.sundayClose}`;
+      await this.store.saveSettingsAsync({ ...this.form, content });
+      // Show exactly what the backend confirmed it saved.
+      const saved = this.store.settings();
+      this.form = { ...saved, openDays: [...saved.openDays],
+        content: mergeContent(saved.content),
+        heroImageUrl: saved.heroImageUrl || 'assets/photos/hair-1.jpg' };
+      const sunday = this.store.sundayHours(saved);
+      this.sundayOpen = sunday.open; this.sundayClose = sunday.close;
+      this.msg.set('Settings saved and confirmed by the server — refresh the customer site on phone and PC to see the same hours.');
+    } catch (e: any) {
+      this.error.set(e?.error?.message || e?.message
+        || 'Could not save. Check you are logged in as owner and the backend is running, then try again.');
+    } finally { this.busy.set(false); }
   }
 }

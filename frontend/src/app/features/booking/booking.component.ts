@@ -14,7 +14,7 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 @else{<form (ngSubmit)="submit()"><div class="formgrid">
 <div class="full"><label>1. Choose your branch</label>
 <div class="branchgrid" role="group" aria-label="Choose your branch">
-@for(br of store.activeBranches();track br.id){<button type="button" class="branchcard" [class.on]="branchId===br.id" [attr.aria-pressed]="branchId===br.id" (click)="chooseBranch(br.id)"><strong>{{br.name}}</strong>@if(br.location){<span>{{br.location}}</span>}@if(br.hours){<span class="branchhours">{{br.hours}}</span>}</button>}
+@for(br of store.activeBranches();track br.id){<button type="button" class="branchcard" [class.on]="branchId===br.id" [attr.aria-pressed]="branchId===br.id" (click)="chooseBranch(br.id)"><strong>{{br.name}}</strong>@if(br.location){<span>{{br.location}}</span>}<span class="branchhours">{{store.branchHoursDisplay(br)}}</span></button>}
 </div>
 @if(!branchId){<p class="muted">Choose a branch first — then you will see the workers at that branch.</p>}
 @else if(branchWorkers().length===0){<p class="error">No workers are listed at this branch yet. Please choose the other branch or call us.</p>}</div>
@@ -163,10 +163,10 @@ export class BookingComponent implements OnDestroy{
   const day=new Date(`${this.date}T12:00:00Z`).getUTCDay();
   const settings=this.store.settings();
   if(settings.openDays?.length&&!settings.openDays.includes(day))return true;
-  // Salon hours: Mon-Sat 09:00-20:00, Sun 10:00-18:00. A long package
-  // must also FINISH before closing, so late starts are disabled.
-  const open=day===0?'10:00':(settings.openTime||'09:00');
-  const close=day===0?'18:00':(settings.closeTime||'20:00');
+  // Saved salon hours (Mon-Sat from settings, Sunday from the
+  // owner-editable Sunday hours). A long package must also FINISH
+  // before closing, so late starts are disabled.
+  const {open,close}=this.store.hoursForDay(day,settings);
   const dur=this.service()?.durationMin??60;
   if(this.mins(t)<this.mins(open)||this.mins(t)+dur>this.mins(close))return true;
   if(this.workersFor(t).length===0)return true;

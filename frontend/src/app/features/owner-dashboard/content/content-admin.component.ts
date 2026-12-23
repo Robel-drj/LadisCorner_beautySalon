@@ -27,7 +27,6 @@ import { PictureEditorComponent } from '../../../shared/picture-editor.component
         <div><label>Salon name (header &amp; Visit us)</label><input name="sname" [(ngModel)]="form.name" required></div>
         <div><label>Header big name</label><input name="brand" [(ngModel)]="c.headerBrand"></div>
         <div><label>Header small text</label><input name="hsub" [(ngModel)]="c.headerSubtitle"></div>
-        <div><label>Owner button</label><input name="obtn" [(ngModel)]="c.ownerButton"></div>
         <div><label>Book button</label><input name="bbtn" [(ngModel)]="c.bookButton"></div>
         <div><label>Phone call button (phone)</label><input name="mcall" [(ngModel)]="c.mobileCallButton"></div>
         <div><label>Book button (phone)</label><input name="mbook" [(ngModel)]="c.mobileBookButton"></div>
@@ -159,12 +158,18 @@ import { PictureEditorComponent } from '../../../shared/picture-editor.component
       <label>Hours heading</label><input name="hrH" [(ngModel)]="c.hoursHeading">
       <div class="grid two">
         <div><label>Weekday label</label><input name="wdL" [(ngModel)]="c.weekdayHoursLabel"></div>
-        <div><label>Weekday hours</label><input name="wdH" [(ngModel)]="c.weekdayHours"></div>
         <div><label>Sunday label</label><input name="suL" [(ngModel)]="c.sundayHoursLabel"></div>
-        <div><label>Sunday hours</label><input name="suH" [(ngModel)]="c.sundayHours"></div>
-        <div><label>Opening time (booking)</label><input type="time" name="ot" [(ngModel)]="form.openTime" required></div>
-        <div><label>Closing time (booking)</label><input type="time" name="ct" [(ngModel)]="form.closeTime" required></div>
+        <div><label>Opening time (Mon–Sat)</label><input type="time" name="ot" [(ngModel)]="form.openTime" required></div>
+        <div><label>Closing time (Mon–Sat)</label><input type="time" name="ct" [(ngModel)]="form.closeTime" required></div>
+        <div><label>Sunday opening time</label><input type="time" name="sot" [(ngModel)]="sundayOpen" required></div>
+        <div><label>Sunday closing time</label><input type="time" name="sct" [(ngModel)]="sundayClose" required></div>
       </div>
+      <p class="muted">Customers see these hours in Ethiopian and European time:<br>
+        {{ c.weekdayHoursLabel }} {{ store.hoursRange(form.openTime, form.closeTime) }}<br>
+        {{ c.sundayHoursLabel }} {{ store.hoursRange(sundayOpen, sundayClose) }}<br>
+        The same hours update the top strip, entry page, Visit us, footer,
+        branch cards and booking times. Sunday hours must be inside the
+        Mon–Sat hours.</p>
       <label>Hours note</label><textarea name="hrN" rows="2" [(ngModel)]="c.hoursNote"></textarea>
     </section>
 
@@ -184,10 +189,7 @@ import { PictureEditorComponent } from '../../../shared/picture-editor.component
     <section class="card part"><h2>13. Footer (bottom of website)</h2>
       <label>Footer title</label><input name="fT" [(ngModel)]="c.footerTitle">
       <label>Footer text</label><textarea name="fX" rows="2" [(ngModel)]="c.footerText"></textarea>
-      <div class="grid two">
-        <div><label>Footer line</label><input name="fL" [(ngModel)]="c.footerLine"></div>
-        <div><label>Footer owner button</label><input name="fB" [(ngModel)]="c.footerOwnerButton"></div>
-      </div>
+      <label>Footer line (opening hours are added automatically)</label><input name="fL" [(ngModel)]="c.footerLine">
     </section>
 
     @if (msg()) { <p class="ok">{{ msg() }}</p> }
@@ -213,14 +215,20 @@ import { PictureEditorComponent } from '../../../shared/picture-editor.component
 export class ContentAdminComponent {
   form: SalonSettings;
   c: WebsiteContent;
+  sundayOpen = '10:00'; sundayClose = '18:00';
   msg = signal(''); error = signal(''); busy = signal(false);
   uploading = signal(0);
 
-  constructor(private store: StoreService) {
+  constructor(public store: StoreService) {
     const s = store.settings();
     this.form = { ...s, openDays: [...s.openDays],
       heroImageUrl: s.heroImageUrl || 'assets/photos/hair-1.jpg' };
     this.c = mergeContent(s.content);
+    const sunday = store.sundayHours({ ...s, content: this.c });
+    this.sundayOpen = sunday.open; this.sundayClose = sunday.close;
+    // Edit only the words before the hours; hours are re-added from
+    // the saved opening/closing times on every save and display.
+    this.c.footerLine = store.footerPrefix(this.c.footerLine);
   }
   setUploading(on: boolean): void {
     this.uploading.update((n) => Math.max(0, n + (on ? 1 : -1)));
@@ -231,8 +239,15 @@ export class ContentAdminComponent {
   async save(): Promise<void> {
     this.msg.set(''); this.error.set(''); this.busy.set(true);
     try {
+      this.c.weekdayHours = `${this.form.openTime}–${this.form.closeTime}`;
+      this.c.sundayHours = `${this.sundayOpen}–${this.sundayClose}`;
       await this.store.saveSettingsAsync({ ...this.form, content: this.c });
-      this.msg.set('Saved — open the customer website and refresh to see your changes.');
+      const saved = this.store.settings();
+      this.form = { ...saved, openDays: [...saved.openDays],
+        heroImageUrl: saved.heroImageUrl || 'assets/photos/hair-1.jpg' };
+      const sunday = this.store.sundayHours(saved);
+      this.sundayOpen = sunday.open; this.sundayClose = sunday.close;
+      this.msg.set('Saved and confirmed by the server — refresh the customer website on phone and PC to see the same changes.');
     } catch (e: any) {
       this.error.set(e?.error?.message || e?.message
         || 'Could not save. Check the backend is running and you are logged in as owner.');

@@ -29,7 +29,11 @@ const blank = (sortOrder = 1): Branch => ({
           <label>Phone</label>
           <input name="ph" [(ngModel)]="form.phone" inputmode="tel" placeholder="0911 23 45 67">
           <label>Opening hours (shown on the branch card)</label>
-          <input name="hr" [(ngModel)]="form.hours" placeholder="Mon–Sat 09:00–20:00 · Sun 10:00–18:00">
+          <input name="hr" [(ngModel)]="form.hours" placeholder="Leave empty to use the salon opening hours">
+          <p class="muted hint">Leave empty — or keep the old default text — and this
+            branch automatically follows Salon settings opening/closing and
+            Sunday hours, shown in Ethiopian and European time. Only type
+            hours here if this branch is genuinely different.</p>
         </div>
         <div>
           <label>Google Maps search words (mapQuery)</label>
@@ -70,7 +74,7 @@ const blank = (sortOrder = 1): Branch => ({
           </h3>
           @if (b.location) { <p>{{ b.location }}</p> }
           @if (b.phone) { <p class="muted">{{ b.phone }}</p> }
-          @if (b.hours) { <p class="muted">{{ b.hours }}</p> }
+          <p class="muted">{{ store.branchHoursDisplay(b) }}</p>
           <p class="muted">{{ workerCount(b.id) }} worker(s) · order {{ b.sortOrder }}</p>
           <p class="row actions">
             <button class="btn small" (click)="edit(b)">Edit</button>

@@ -51,7 +51,7 @@ import { RateWorkerComponent } from '../rate-worker/rate-worker.component';
 <section id="team" class="block wrap"><h2>{{c().teamHeading}}</h2><p class="muted">{{c().teamText}}</p>
 <div class="row filter-row" role="group" aria-label="Filter team by branch"><button class="chip" [class.on]="!teamBranch()" (click)="teamBranch.set('')">All branches</button>@for(br of store.activeBranches();track br.id){<button class="chip" [class.on]="teamBranch()===br.id" (click)="teamBranch.set(br.id)">{{br.name}}</button>}</div>
 <div class="grid team-grid">@for(w of teamWorkers();track w.id){<article class="card service worker"><div class="pic"><app-picture [src]="w.imageUrl" [alt]="w.name" size="team" focus="person"/></div>
-<div class="pad"><h3>{{w.name}}</h3><p class="accent"><strong>{{w.role}}</strong></p>@if(store.workerBranchLabel(w)){<p><span class="badge">{{store.workerBranchLabel(w)}}</span></p>}<p class="worker-rating">{{ratingText(w)}}</p><p class="muted worker-bio">{{w.bio}}</p><p class="muted worker-days">In the salon: {{days(w.days)}} · 09:00–20:00</p>
+<div class="pad"><h3>{{w.name}}</h3><p class="accent"><strong>{{w.role}}</strong></p>@if(store.workerBranchLabel(w)){<p><span class="badge">{{store.workerBranchLabel(w)}}</span></p>}<p class="worker-rating">{{ratingText(w)}}</p><p class="muted worker-bio">{{w.bio}}</p><p class="muted worker-days">In the salon: {{days(w.days)}} · {{store.workerHoursDisplay(w)}}</p>
 <button class="btn ghost small" (click)="bookWorker(w)">{{c().teamBookPrefix}} {{w.name}}</button></div></article>}</div>
 @if(teamWorkers().length===0){<p class="card">No workers are listed at this branch yet.</p>}
 <div class="smallplace"><div class="pic"><app-picture [src]="c().smallImageUrl" alt="Bridesmaids together at the salon" size="wide" focus="person"/></div>
@@ -72,7 +72,7 @@ import { RateWorkerComponent } from '../rate-worker/rate-worker.component';
 <h3>{{br.name}}</h3>
 @if(br.location){<p class="branch-loc">{{br.location}}</p>}
 @if(br.phone){<p>Phone / WhatsApp: <a [href]="'tel:'+telHref(br.phone)">{{br.phone}}</a></p>}
-@if(br.hours){<p class="muted">{{br.hours}}</p>}
+<p class="muted branch-hours">{{store.branchHoursDisplay(br)}}</p>
 <iframe class="branch-map" [src]="mapEmbed(br)" [title]="'Map to '+br.name" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
 <p class="row branch-actions"><a class="btn small" [href]="store.branchMapOpenUrl(br)" target="_blank" rel="noopener">Open in Google Maps</a><button class="btn ghost small" (click)="bookBranch(br.id)">Book at this branch</button></p>
 </article>}</div>
@@ -129,7 +129,7 @@ styles:[`
 @media(prefers-reduced-motion:reduce){.compact-grid .service,.compact-grid .gfig,.view-chip{transition:none}.compact-grid .service:hover,.compact-grid .gfig:hover{transform:none}}
 .bridal{background:var(--surface-alt);border-radius:24px;overflow:hidden;display:grid}.bridalpic ::ng-deep .frame{border-radius:0}.bridaltext{padding:28px}
 .gfig{margin:0;cursor:pointer}.lightbox{position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:60;display:grid;place-items:center;padding:16px}.lb{max-width:768px;width:100%;color:#fff}.lb img{display:block;width:auto;max-width:100%;max-height:70vh;object-fit:contain;margin:12px auto}
-.pricelist{background:var(--surface-alt);border-radius:24px;padding:24px}.pricegrid{display:grid;gap:24px}.accent{color:var(--accent)}.prow{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid var(--border);padding:8px 0;margin:0}
+.pricelist{background:var(--surface-alt);border-radius:24px;padding:24px}.pricegrid{display:grid;gap:24px}.accent{color:var(--accent)}.prow{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.prow strong{text-align:right;overflow-wrap:anywhere}.branch-hours{overflow-wrap:anywhere}.prow{border-bottom:1px solid var(--border);padding:8px 0;margin:0}
 .smallplace{background:var(--surface-alt);border-radius:24px;overflow:hidden;display:grid;margin-top:24px}.smallplace>div:last-child{padding:28px}.smallplace{align-items:center}.smallplace .pic ::ng-deep .frame{border-radius:0}
 .review{padding:32px}.stars{color:var(--accent);letter-spacing:.2em}.quote{font-family:var(--font-heading);font-style:italic;font-size:25px;line-height:1.4}
 .branch-cards{display:grid;gap:20px;margin:20px 0 32px}@media(min-width:768px){.branch-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -141,7 +141,7 @@ styles:[`
 .two{display:grid;gap:32px}.faq{margin-bottom:12px;padding:16px}summary{cursor:pointer;font-weight:700}
 @media(min-width:768px){.hero{grid-template-columns:1fr 1fr;padding-top:56px;padding-bottom:56px}.doors{grid-template-columns:repeat(3,1fr)}.door.wide{grid-column:auto}.door.wide ::ng-deep .frame{height:240px}.bridal{grid-template-columns:1fr 1fr}.pricegrid{grid-template-columns:1fr 1fr}.smallplace{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr 1fr}.bookbtn{width:auto}.pricelist{padding:40px}}
 
-@media(max-width:767px){.hero{gap:22px;padding-top:18px;padding-bottom:24px}h1{font-size:36px}.lead{font-size:17px}.hero .row .btn{flex:1}.stats{gap:10px}.stats strong{font-size:24px}.stats span{font-size:12.5px}.herofig{max-width:100%}.herofig figcaption{left:12px;right:12px;bottom:12px;padding:10px 13px}.doors{gap:10px}.doorlabel{padding:30px 12px 12px}.doorlabel strong{font-size:21px}.tools{align-items:stretch}.tools input{max-width:none;width:100%}.tools .row{width:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.tools .chip,.filter-row .chip{flex:0 0 auto}.filter-row{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.bridaltext,.smallplace>div:last-child{padding:22px}.pricelist{padding:22px}.prow{gap:12px}.prow strong{white-space:nowrap}.lightbox{padding:10px}.lb{max-height:94dvh;overflow:auto}.lb img{max-height:62dvh}}
+@media(max-width:767px){.hero{gap:22px;padding-top:18px;padding-bottom:24px}h1{font-size:36px}.lead{font-size:17px}.hero .row .btn{flex:1}.stats{gap:10px}.stats strong{font-size:24px}.stats span{font-size:12.5px}.herofig{max-width:100%}.herofig figcaption{left:12px;right:12px;bottom:12px;padding:10px 13px}.doors{gap:10px}.doorlabel{padding:30px 12px 12px}.doorlabel strong{font-size:21px}.tools{align-items:stretch}.tools input{max-width:none;width:100%}.tools .row{width:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.tools .chip,.filter-row .chip{flex:0 0 auto}.filter-row{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.bridaltext,.smallplace>div:last-child{padding:22px}.pricelist{padding:22px}.prow{gap:12px}.prow strong{white-space:normal;text-align:right;overflow-wrap:anywhere}.branch-hours{overflow-wrap:anywhere}.lightbox{padding:10px}.lb{max-height:94dvh;overflow:auto}.lb img{max-height:62dvh}}
 @media(max-width:380px){h1{font-size:32px}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.compact-grid{gap:8px}.compact-grid .pad{padding:11px}.compact-grid .pad h3{font-size:17px}.service-desc{font-size:14px}.gcaption{font-size:13.5px}}
 `]})
 export class HomeComponent{

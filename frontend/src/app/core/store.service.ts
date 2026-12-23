@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
@@ -8,6 +8,7 @@ import {
 } from './models';
 import { DEMO_BOOKINGS, DEMO_BRANCHES, DEMO_GALLERY, DEMO_REVIEWS, DEMO_SERVICES, DEMO_SETTINGS, DEMO_WORKERS } from './demo-data';
 import { mergeContent } from './website-content';
+import { formatEthiopianTime, formatEuropeanTime } from './ethiopian-calendar';
 import { WebsiteContent } from './models';
 
 /**
@@ -53,6 +54,183 @@ export class StoreService {
 
   constructor(private http: HttpClient) {}
 
+  // ---- Opening hours: ONE source of truth ----
+  // Weekday (Mon-Sat) hours live in settings.openTime/closeTime.
+  // Sunday hours live canonically in content.sundayHours as
+  // "HH:MM–HH:MM" (existing backend field, no backend change needed).
+  // Every customer display derives from these two, in Ethiopian
+  // o'clock AND European time, so owner edits show everywhere.
+  private normTime(t: unknown, fallback: string): string {
+    const m = /^(\d{1,2}):(\d{2})/.exec(String(t ?? ''));
+    if (!m) return fallback;
+    const h = Number(m[1]); const min = Number(m[2]);
+    if (h > 23 || min > 59) return fallback;
+    return `${String(h).padStart(2, '0')}:${m[2]}`;
+  }
+  private parseClock(token: string): string | null {
+    const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i.exec(token.trim());
+    if (!m) return null;
+    let h = Number(m[1]); const min = Number(m[2]);
+    const suffix = m[3]?.toUpperCase();
+    if (suffix === 'PM' && h < 12) h += 12;
+    if (suffix === 'AM' && h === 12) h = 0;
+    if (h > 23 || min > 59) return null;
+    return `${String(h).padStart(2, '0')}:${m[2]}`;
+  }
+  /** Parse "10:00–18:00" (also AM/PM text) into open/close, or null. */
+  parseHoursRange(text: unknown): { open: string; close: string } | null {
+    const found = String(text ?? '').match(/\d{1,2}:\d{2}\s*(?:AM|PM)?/gi) ?? [];
+    if (found.length < 2) return null;
+    const open = this.parseClock(found[0]!);
+    const close = this.parseClock(found[1]!);
+    return open && close && open < close ? { open, close } : null;
+  }
+  sundayHours(settings: SalonSettings = this.settings()): { open: string; close: string } {
+    return this.parseHoursRange(mergeContent(settings.content).sundayHours)
+      ?? { open: '10:00', close: '18:00' };
+  }
+  weekdayHours(settings: SalonSettings = this.settings()): { open: string; close: string } {
+    return { open: this.normTime(settings.openTime, '09:00'),
+             close: this.normTime(settings.closeTime, '20:00') };
+  }
+  hoursForDay(day: number, settings: SalonSettings = this.settings()):
+      { open: string; close: string } {
+    return day === 0 ? this.sundayHours(settings) : this.weekdayHours(settings);
+  }
+  /** e.g. "3:00 ጠዋት / 9:00 AM" */
+  formatTimeBoth(t: string): string {
+    const norm = this.normTime(t, '');
+    return norm ? `${formatEthiopianTime(norm)} / ${formatEuropeanTime(norm)}` : t;
+  }
+  /** e.g. "3:00 ጠዋት / 9:00 AM – 2:00 ምሽት / 8:00 PM" */
+  hoursRange(open: string, close: string): string {
+    return `${this.formatTimeBoth(open)} – ${this.formatTimeBoth(close)}`;
+  }
+  weekdayHoursDisplay(): string {
+    const h = this.weekdayHours(); return this.hoursRange(h.open, h.close);
+  }
+  sundayHoursDisplay(): string {
+    const h = this.sundayHours(); return this.hoursRange(h.open, h.close);
+  }
+  /** Footer line with hours always derived from the saved settings. */
+  footerLineDisplay(content: WebsiteContent = mergeContent(this.settings().content)): string {
+    const prefix = this.footerPrefix(content.footerLine);
+    const hours = `Mon–Sat ${this.weekdayHoursDisplay()} · Sun ${this.sundayHoursDisplay()}`;
+    return prefix ? `${prefix} · ${hours}` : hours;
+  }
+  footerPrefix(footerLine: string): string {
+    return String(footerLine ?? '')
+      .replace(/\s*[·,]\s*(Mon|Monday)\b.*$/i, '')
+      .replace(/\s*[·,]\s*\d{1,2}:\d{2}.*$/, '')
+      .trim();
+  }
+  /** Branch card hours. Empty or the old default text follows the
+   * salon settings (so owner hour edits update branch cards too);
+   * genuinely different branch hours are kept, shown in both times. */
+  branchHoursDisplay(branch: Branch): string {
+    const text = (branch.hours ?? '').trim();
+    const ranges = [...text.matchAll(/(\d{1,2}:\d{2}\s*(?:AM|PM)?)\s*[–-]\s*(\d{1,2}:\d{2}\s*(?:AM|PM)?)/gi)]
+      .map((m) => ({ open: this.parseClock(m[1]), close: this.parseClock(m[2]) }));
+    const isDefault = !text || (ranges.length >= 2
+      && ranges[0].open === '09:00' && ranges[0].close === '20:00'
+      && ranges[1].open === '10:00' && ranges[1].close === '18:00')
+      || (ranges.length === 1 && ranges[0].open === '09:00' && ranges[0].close === '20:00');
+    if (isDefault) {
+      return `Mon–Sat ${this.weekdayHoursDisplay()} · Sun ${this.sundayHoursDisplay()}`;
+    }
+    if (!ranges.length) return text;
+    return text.replace(/\d{1,2}:\d{2}\s*(?:AM|PM)?/gi,
+      (token) => { const c = this.parseClock(token); return c ? this.formatTimeBoth(c) : token; });
+  }
+  workerHoursDisplay(w: Worker): string {
+    return this.hoursRange(w.startTime ?? this.settings().openTime,
+                            w.endTime ?? this.settings().closeTime);
+  }
+  /** Canonical stored form: content hour strings + footer always
+   * rewritten from openTime/closeTime + Sunday range. */
+  private syncHours(settings: SalonSettings): SalonSettings {
+    const openTime = this.normTime(settings.openTime, '09:00');
+    const closeTime = this.normTime(settings.closeTime, '20:00');
+    const content = mergeContent(settings.content);
+    const sunday = this.parseHoursRange(content.sundayHours)
+      ?? { open: '10:00', close: '18:00' };
+    content.weekdayHours = `${openTime}–${closeTime}`;
+    content.sundayHours = `${sunday.open}–${sunday.close}`;
+    const prefix = this.footerPrefix(content.footerLine);
+    const footerHours = `Mon–Sat ${openTime}–${closeTime}, Sun ${sunday.open}–${sunday.close}`;
+    content.footerLine = prefix ? `${prefix} · ${footerHours}` : footerHours;
+    return { ...settings, openTime, closeTime, content };
+  }
+  private normalizeSettings(v: any): SalonSettings {
+    return this.syncHours({ ...DEMO_SETTINGS, ...v,
+      openDays: Array.isArray(v?.openDays) ? v.openDays : DEMO_SETTINGS.openDays,
+      content: mergeContent(v?.content) });
+  }
+  private noCache() {
+    return { params: { _: String(Date.now()) },
+      headers: new HttpHeaders({ 'Cache-Control': 'no-cache', Pragma: 'no-cache' }) };
+  }
+  private settingsRefreshAt = 0;
+  private settingsRefreshInFlight: Promise<boolean> | null = null;
+  /** Re-read settings + branches from the database, bypassing any
+   * phone/browser cache, so phone and PC show the same hours.
+   * Throttled so focus/navigation cannot hammer the backend. */
+  refreshSettings(force = false): Promise<boolean> {
+    if (this.settingsRefreshInFlight) return this.settingsRefreshInFlight;
+    if (!force && Date.now() - this.settingsRefreshAt < 3000) {
+      return Promise.resolve(false);
+    }
+    this.settingsRefreshAt = Date.now();
+    this.settingsRefreshInFlight = (async () => {
+      const [settingsOk] = await Promise.all([
+        (async () => {
+          try {
+            const v = await firstValueFrom(
+              this.http.get<any>(`${this.api}/settings`, this.noCache()));
+            if (!v?.name) return false;
+            this.settings.set(this.normalizeSettings(v));
+            this.apiOnline.set(true);
+            return true;
+          } catch { return false; }
+        })(),
+        this.refreshBranches(force),
+      ]);
+      return settingsOk;
+    })().finally(() => { this.settingsRefreshInFlight = null; });
+    return this.settingsRefreshInFlight;
+  }
+  async refreshBranches(_force = false): Promise<boolean> {
+    try {
+      const v = await firstValueFrom(
+        this.http.get<any[]>(`${this.api}/branches`, this.noCache()));
+      if (!Array.isArray(v) || !v.length) return false;
+      const active = this.sortBranches(v.map((x) => this.normBranch(x)))
+        .filter((b) => b.isActive);
+      if (active.length) this.branches.set(active);
+      this.apiOnline.set(true);
+      return true;
+    } catch { return false; }
+  }
+  /** Current day/time in the salon timezone (Africa/Addis_Ababa),
+   * never the phone/PC device timezone. */
+  private salonNowParts(now = new Date()): { day: number; time: string } {
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Addis_Ababa', weekday: 'short',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      }).formatToParts(now);
+      const get = (type: string) => parts.find((x) => x.type === type)?.value ?? '';
+      const days: Record<string, number> = {
+        Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+      const hour = get('hour') === '24' ? '00' : get('hour').padStart(2, '0');
+      return { day: days[get('weekday')] ?? now.getDay(),
+               time: `${hour}:${get('minute').padStart(2, '0')}` };
+    } catch {
+      return { day: now.getDay(),
+        time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}` };
+    }
+  }
+
   async init(): Promise<void> {
     this.restoreMyBookings();
     const get = async <T>(path: string, apply: (v: T) => void) => {
@@ -60,14 +238,12 @@ export class StoreService {
       catch { /* keep demo data */ }
     };
     await Promise.all([
-      get<Branch[]>('/branches', (v) => Array.isArray(v) && v.length
-        && this.branches.set(this.sortBranches(v.map((x) => this.normBranch(x)))
-          .filter((b) => b.isActive))),
+      this.refreshBranches(true),
       get<Service[]>('/services', (v) => Array.isArray(v) && v.length && this.services.set(v.map(x=>this.normService(x)))),
       get<Worker[]>('/workers', (v) => Array.isArray(v) && v.length && this.workers.set(v.map(x=>this.normWorker(x)))),
       get<GalleryItem[]>('/gallery', (v) => Array.isArray(v) && v.length && this.gallery.set(v.map(x=>this.normGallery(x)))),
       get<any[]>('/reviews', (v) => Array.isArray(v) && v.length && this.reviews.set(v.map((x:any)=>({id:String(x.id),name:x.name??x.customerName,area:x.area,service:x.service??x.serviceName,rating:Number(x.rating),text:x.text??x.comment})))),
-      get<SalonSettings>('/settings', (v) => v?.name && this.settings.set({ ...DEMO_SETTINGS, ...v, content: mergeContent((v as any).content) })),
+      this.refreshSettings(true),
       // Own bookings: refresh each saved code+phone against the DB.
       this.refreshMyBookings(),
       // Owner list only when a login token already exists (page reload
@@ -334,19 +510,35 @@ export class StoreService {
     this.applyBranchList(this.allBranches().filter(b=>b.id!==id));
   }
   openLabel(now=new Date()):string{
-    const day=now.getDay(); const open=day===0?'10:00':'09:00'; const close=day===0?'18:00':'20:00';
-    const cur=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-    if(cur<open) return `Opens today at ${open}`;
-    if(cur<close) return `Open now · closes ${close}`;
-    return 'Closed now · opens tomorrow';
+    const { day, time: cur } = this.salonNowParts(now);
+    const openDays = this.settings().openDays ?? [];
+    const { open, close } = this.hoursForDay(day);
+    if (openDays.length && !openDays.includes(day)) return 'Closed today';
+    if(cur<open) return `Opens today at ${this.formatTimeBoth(open)}`;
+    if(cur<close) return `Open now · closes ${this.formatTimeBoth(close)}`;
+    const tomorrow = (day + 1) % 7;
+    if (!openDays.length || openDays.includes(tomorrow)) {
+      return `Closed now · opens tomorrow at ${this.formatTimeBoth(this.hoursForDay(tomorrow).open)}`;
+    }
+    return 'Closed now';
   }
   serviceName(id: string): string { return this.services().find((s) => s.id === id)?.name ?? 'Service'; }
   workerName(id: string): string {
     return id === 'any' ? 'Any available' : this.workers().find((w) => w.id === id)?.name ?? 'Stylist';
   }
 
-  /** Time slots for a date from opening hours. */
-  slots(): string[] { return ['09:00','10:00','11:00','12:00','13:00','14:00','15:00','16:00','17:00','18:00']; }
+  /** Hourly start times spanning the saved weekday/Sunday hours. */
+  slots(): string[] {
+    const weekday = this.weekdayHours(); const sunday = this.sundayHours();
+    const toMins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    const start = Math.min(toMins(weekday.open), toMins(sunday.open));
+    const end = Math.max(toMins(weekday.close), toMins(sunday.close));
+    const out: string[] = [];
+    for (let m = start; m < end; m += 60) {
+      out.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+    }
+    return out.length ? out : ['09:00'];
+  }
 
   /**
    * Real availability from the backend (held bookings + blocked slots +
@@ -385,8 +577,11 @@ export class StoreService {
   }
 
   isOpenNow(now = new Date()): boolean {
-    const cur = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-    return now.getDay()===0 ? (cur>='10:00' && cur<'18:00') : (cur>='09:00' && cur<'20:00');
+    const { day, time: cur } = this.salonNowParts(now);
+    const openDays = this.settings().openDays ?? [];
+    if (openDays.length && !openDays.includes(day)) return false;
+    const { open, close } = this.hoursForDay(day);
+    return cur >= open && cur < close;
   }
 
   async createBooking(input: Omit<Booking, 'id' | 'code' | 'status'>): Promise<Booking> {
@@ -522,26 +717,64 @@ export class StoreService {
   saveGallery(g: GalleryItem): void { this.upsert(this.gallery, g, '/owner/gallery'); }
   deleteGallery(id: string): void { this.remove(this.gallery, id, '/owner/gallery'); }
 
-  /** Editable website wording/pictures, defaults merged in. */
-  content(): WebsiteContent { return mergeContent(this.settings().content); }
+  /** Editable website wording/pictures, defaults merged in. Hour
+   * strings are always derived from the saved opening/closing
+   * times, so no stale duplicate text can disagree with them. */
+  content(): WebsiteContent {
+    const content = mergeContent(this.settings().content);
+    content.weekdayHours = this.weekdayHoursDisplay();
+    content.sundayHours = this.sundayHoursDisplay();
+    content.footerLine = this.footerLineDisplay(content);
+    return content;
+  }
 
   saveSettings(s: SalonSettings): void {
-    this.settings.set(s);
-    this.send(this.http.put(`${this.api}/owner/settings`, s));
+    // Legacy fire-and-forget path: keep local state canonical. Owner
+    // screens use saveSettingsAsync so failures are shown, not hidden.
+    this.settings.set(this.syncHours(s));
+    this.send(this.http.put(`${this.api}/owner/settings`, this.settings()));
   }
 
   /** Save and verify the backend really stored the content (an old
    * backend without the content column would silently drop it). */
   async saveSettingsAsync(s: SalonSettings): Promise<void> {
+    const payload = this.syncHours(s);
+    const weekday = this.weekdayHours(payload);
+    const sunday = this.sundayHours(payload);
+    if (weekday.open >= weekday.close) {
+      throw new Error('Opening time must be before closing time.');
+    }
+    if (sunday.open >= sunday.close) {
+      throw new Error('Sunday opening time must be before Sunday closing time.');
+    }
+    // Backend booking rules use openTime/closeTime every day, so
+    // Sunday hours must sit inside the weekday hours to be bookable.
+    if (sunday.open < weekday.open || sunday.close > weekday.close) {
+      throw new Error('Sunday hours must be inside the Monday–Saturday '
+        + 'opening and closing times, otherwise Sunday bookings are refused.');
+    }
     const saved = await firstValueFrom(
-      this.http.put<any>(`${this.api}/owner/settings`, s));
+      this.http.put<any>(`${this.api}/owner/settings`, payload));
     if (!saved || typeof saved !== 'object' || !('content' in saved)) {
       throw new Error('The backend did not save the website content. '
         + 'Update the backend files, run npm run migrate in the backend '
         + 'folder, restart the backend, then save again.');
     }
-    this.settings.set({ ...DEMO_SETTINGS, ...saved, content: mergeContent(saved.content) });
+    const normalized = this.normalizeSettings(saved);
+    const savedSunday = this.sundayHours(normalized);
+    if (normalized.openTime !== payload.openTime
+        || normalized.closeTime !== payload.closeTime
+        || savedSunday.open !== sunday.open
+        || savedSunday.close !== sunday.close) {
+      throw new Error('The backend returned different opening hours than '
+        + 'you saved, so the save was not confirmed. Refresh the page '
+        + 'and save again.');
+    }
+    // Local signal comes from the verified backend response, never
+    // from an optimistic guess.
+    this.settings.set(normalized);
     this.apiOnline.set(true);
+    this.settingsRefreshAt = Date.now();
   }
 
   private upsert<T extends { id: string }>(sig: ReturnType<typeof signal<T[]>>, item: T, path: string): void {
