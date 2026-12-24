@@ -23,24 +23,45 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 @if(noCapableMessage()){<p class="error">{{noCapableMessage()}}</p>@if(branchWithCapable();as alt){<p><button type="button" class="btn ghost" (click)="chooseBranch(alt.id)">Book at {{alt.name}} instead</button></p>}}</div>
 <div><label>Your name</label><input name="name" [(ngModel)]="name" required placeholder="Your full name"></div>
 <div><label>Phone number</label><input name="phone" [(ngModel)]="phone" required inputmode="tel" placeholder="Phone number"></div>
-<div><label>Service or packages</label><select name="service" [(ngModel)]="choiceId" (ngModelChange)="onChoiceChange($event)" required>
-<option value="__packages__">Packages — choose one or more</option>
-@for(c of normalCategories;track c){<optgroup [label]="c">@for(s of byCat(c);track s.id){<option [value]="s.id">{{s.name}} — {{s.price.toLocaleString()}} birr</option>}</optgroup>}</select></div>
-@if(packageMode){<div class="full"><label>Tick one or more packages</label>
-<div class="packagegrid">@for(pkg of packages();track pkg.id){<label class="packagecard" [class.on]="isPackageSelected(pkg.id)">
+<div class="servicedd-wrap"><label>Service or packages</label>
+<button type="button" class="servicedd" [class.open]="dropdownOpen()" aria-haspopup="true" [attr.aria-expanded]="dropdownOpen()" (click)="toggleDropdown()">
+<span class="ddtext">{{dropdownText()}}</span><span class="ddchevron" aria-hidden="true"></span></button>
+@if(dropdownOpen()){<div class="ddpanel" role="group" aria-label="Choose packages or a service">
+<div class="ddscroll">
+<div class="ddhead">Packages — choose one or more</div>
+@for(pkg of packages();track pkg.id){<label class="ddrow" [class.on]="isPackageSelected(pkg.id)">
 <input type="checkbox" [name]="'package-'+pkg.id" [checked]="isPackageSelected(pkg.id)" (change)="togglePackage(pkg.id,$any($event.target).checked)">
-<span class="packagemain"><strong>{{pkg.name}}</strong><span>{{pkg.price.toLocaleString()}} birr · {{durationLabel(pkg.durationMin)}}</span></span>
-@if(isPackageSelected(pkg.id)){<span class="selectedmark" aria-label="Selected">✓ Selected</span>}
-</label>}</div>
-<div class="summary selectedsummary" aria-live="polite"><strong>Selected packages</strong>
+<span class="ddmain"><strong>{{pkg.name}}</strong><span>{{durationLabel(pkg.durationMin)}}</span></span>
+<strong class="ddprice">{{pkg.price.toLocaleString()}} birr</strong>
+@if(isPackageSelected(pkg.id)){<span class="selectedmark" aria-label="Selected">✓</span>}
+</label>}
+@for(c of normalCategories;track c){@if(byCat(c).length){<div class="ddhead">{{c}}</div>
+@for(svc of byCat(c);track svc.id){<button type="button" class="ddrow svcrow" [class.on]="!packageMode&&serviceId===svc.id" (click)="chooseService(svc.id)">
+<span class="ddradio" [class.on]="!packageMode&&serviceId===svc.id" aria-hidden="true"></span>
+<span class="ddmain"><strong>{{svc.name}}</strong><span>{{durationLabel(svc.durationMin)}}</span></span>
+<strong class="ddprice">{{svc.price.toLocaleString()}} birr</strong>
+</button>}}}
+</div>
+<div class="ddfooter" aria-live="polite">
+@if(packageMode){<strong>Selected packages</strong>
 @if(selectedServices().length){<ul class="selectedlist">@for(pkg of selectedServices();track pkg.id){<li><span>✓ {{pkg.name}}</span><strong>{{pkg.price.toLocaleString()}} birr</strong></li>}</ul>}
-@else{<p class="error">Please tick at least one package above.</p>}
+@else{<p class="error">Please tick at least one package above.</p>}}
+@else{<strong>Selected:</strong> {{selectedLabel()||'Nothing yet'}}}
 <div class="totalline"><span>Total price</span><strong>{{totalPrice().toLocaleString()}} birr</strong></div>
-<div class="muted">Total time: {{durationLabel(totalDuration())}}</div></div></div>}
-<div [class.full]="packageMode"><label>Who do you want?</label><select name="worker" [(ngModel)]="workerId" [disabled]="!branchId" (ngModelChange)="workerId=$event;time='';refreshAvailability()"><option value="any">{{branchId?'First available at this branch':'Choose a branch first'}}</option>
+<div class="muted">Total time: {{durationLabel(totalDuration())}}</div>
+<button type="button" class="btn dddone" (click)="closeDropdown()">Done</button>
+</div>
+</div>}
+</div>
+<div><label>Who do you want?</label><select name="worker" [(ngModel)]="workerId" [disabled]="!branchId" (ngModelChange)="workerId=$event;time='';refreshAvailability()"><option value="any">{{branchId?'First available at this branch':'Choose a branch first'}}</option>
 @for(w of capableWorkers();track w.id){<option [value]="w.id">{{w.name}} — {{w.role}}@if(w.days?.length){ ({{days(w.days)}})}</option>}</select></div>
-@if(!packageMode){<div class="full summary" aria-live="polite"><strong>Selected:</strong> {{selectedLabel()||'Nothing yet'}}<br>
-<strong>Total price: {{totalPrice().toLocaleString()}} birr</strong> · Total time: {{durationLabel(totalDuration())}}</div>}
+<div class="full summary selectedsummary" aria-live="polite">
+@if(packageMode){<strong>Selected packages</strong>
+@if(selectedServices().length){<ul class="selectedlist">@for(pkg of selectedServices();track pkg.id){<li><span>✓ {{pkg.name}}</span><strong>{{pkg.price.toLocaleString()}} birr</strong></li>}</ul>}
+@else{<p class="error">Please tick at least one package in the dropdown above.</p>}}
+@else{<strong>Selected:</strong> {{selectedLabel()||'Nothing yet'}}<br>}
+<div class="totalline"><span>Total price</span><strong>{{totalPrice().toLocaleString()}} birr</strong></div>
+<div class="muted">Total time: {{durationLabel(totalDuration())}}</div></div>
 <div class="full"><label>Day — choose your calendar</label>
 <div class="caltoggle" role="group" aria-label="Choose calendar">
 <button type="button" class="chip" [class.on]="calendar==='ethiopian'" (click)="setCalendar('ethiopian')">Ethiopian calendar · የኢትዮጵያ ቀን መቁጠሪያ</button>
@@ -71,8 +92,29 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 styles:[`.bookcard{padding:24px;box-shadow:0 12px 32px rgba(69,50,39,.10)}@media(min-width:768px){.bookcard{padding:40px}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.full{grid-column:span 2}}
 .slots{display:flex;flex-wrap:wrap;gap:8px}.slotbtn{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.25;padding:8px 14px;border-radius:16px}.slotmain{font-weight:700;font-size:16px}.slotsub{font-size:12px;opacity:.75;font-weight:500}.chip:disabled{opacity:.45;text-decoration:line-through;cursor:not-allowed;background:var(--surface-alt)}
 .branchgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}.branchcard{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);font:inherit;cursor:pointer;min-height:44px}.branchcard strong{font-family:var(--font-heading);font-size:19px}.branchcard span{color:var(--muted);font-size:14px;line-height:1.4}.branchcard .branchhours{font-size:13px}.branchcard.on{border-color:var(--primary);background:var(--surface-alt);box-shadow:inset 0 0 0 1px var(--primary)}
-.packagegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}.packagecard{display:flex;gap:10px;align-items:flex-start;padding:14px;border:1px solid var(--border);border-radius:16px;background:var(--surface);cursor:pointer}.packagecard.on{border-color:var(--primary);background:var(--surface-alt);box-shadow:inset 0 0 0 1px var(--primary)}.packagecard input{width:30px;height:30px;flex:0 0 30px;margin-top:2px;accent-color:var(--primary);cursor:pointer}.selectedmark{margin-left:auto;align-self:flex-start;padding:4px 9px;border-radius:999px;background:var(--primary);color:var(--primary-text,#fff);font-weight:700;white-space:nowrap}.selectedsummary{margin-top:12px}.selectedlist{list-style:none;margin:10px 0;padding:0}.selectedlist li{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid var(--border)}.totalline{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:12px;font-size:20px}.totalline strong{font-size:28px}.packagemain{display:flex;flex-direction:column;gap:2px}.packagemain span{color:var(--muted)}.summary{padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-alt);line-height:1.55}
-.code{font-size:22px;color:var(--accent)}.error{color:#b3261e;font-weight:600}.ok{color:#176b2c;font-weight:600}.cancelbox{background:var(--surface-alt);border-radius:16px;padding:24px;margin-top:24px}.upcoming{padding:14px 18px}.caltoggle{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.ethgrid{display:grid;grid-template-columns:1fr 2fr 1fr;gap:12px}@media(max-width:560px){.ethgrid{grid-template-columns:1fr 1fr}.ethgrid>div:last-child{grid-column:span 2}}@media(max-width:767px){.bookcard{padding:18px;border-radius:18px}.cancelbox{padding:18px}.caltoggle .chip{flex:1}.slots{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.slots .chip{width:100%;padding:10px 6px}.upcoming{padding:14px}.upcoming .row{align-items:flex-start}.code{font-size:20px;overflow-wrap:anywhere}}@media(max-width:560px){.selectedmark{margin-left:0}}@media(max-width:380px){.slots{grid-template-columns:repeat(2,minmax(0,1fr))}}`]})
+.servicedd-wrap{position:relative;z-index:60}
+.servicedd{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer;min-height:48px}
+.servicedd.open{border-color:var(--primary);box-shadow:0 0 0 1px var(--primary)}
+.ddtext{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ddchevron{flex:0 0 auto;width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .18s ease;margin-right:3px}
+.servicedd.open .ddchevron{transform:rotate(225deg)}
+.ddpanel{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:70;display:flex;flex-direction:column;max-height:min(72vh,600px);background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:0 18px 44px rgba(69,50,39,.24);overflow:hidden}
+.ddscroll{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px}
+.ddhead{padding:12px 12px 6px;font-weight:700;font-size:14px;color:var(--muted)}
+.ddrow{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin:2px 0;padding:10px 12px;border:1px solid transparent;border-radius:12px;background:var(--surface);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.ddrow:hover{background:var(--surface-alt)}
+.ddrow.on{background:var(--surface-alt);border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+.ddrow input[type="checkbox"]{width:26px;height:26px;min-height:26px;flex:0 0 26px;margin:0;padding:0;accent-color:var(--primary);cursor:pointer}
+.ddradio{width:20px;height:20px;flex:0 0 20px;border:2px solid var(--border);border-radius:50%;background:var(--surface)}
+.ddradio.on{border-color:var(--primary);background:var(--primary);box-shadow:inset 0 0 0 3px var(--surface)}
+.ddmain{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0;line-height:1.35}
+.ddmain span{color:var(--muted);font-size:14px}
+.ddprice{white-space:nowrap}
+.selectedmark{flex:0 0 auto;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--primary);color:var(--primary-text,#fff);font-weight:700}
+.ddfooter{border-top:1px solid var(--border);background:var(--surface-alt);padding:14px 16px;line-height:1.5}
+.dddone{width:100%;margin-top:12px}
+.selectedsummary{margin-top:4px}.selectedlist{list-style:none;margin:10px 0;padding:0}.selectedlist li{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid var(--border)}.totalline{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:10px;font-size:19px}.totalline strong{font-size:26px}.summary{padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-alt);line-height:1.55}
+.code{font-size:22px;color:var(--accent)}.error{color:#b3261e;font-weight:600}.ok{color:#176b2c;font-weight:600}.cancelbox{background:var(--surface-alt);border-radius:16px;padding:24px;margin-top:24px}.upcoming{padding:14px 18px}.caltoggle{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.ethgrid{display:grid;grid-template-columns:1fr 2fr 1fr;gap:12px}@media(max-width:560px){.ethgrid{grid-template-columns:1fr 1fr}.ethgrid>div:last-child{grid-column:span 2}}@media(max-width:767px){.bookcard{padding:18px;border-radius:18px}.cancelbox{padding:18px}.caltoggle .chip{flex:1}.slots{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.slots .chip{width:100%;padding:10px 6px}.upcoming{padding:14px}.upcoming .row{align-items:flex-start}.code{font-size:20px;overflow-wrap:anywhere}}@media(max-width:767px){.ddpanel{max-height:68vh}.servicedd{font-size:16px;padding:12px 14px}}@media(max-width:380px){.slots{grid-template-columns:repeat(2,minmax(0,1fr))}}`]})
 export class BookingComponent implements OnDestroy{
  categories=CATEGORIES;
  normalCategories=CATEGORIES.filter(c=>c!=='Bridal & Packages');
@@ -81,24 +123,26 @@ export class BookingComponent implements OnDestroy{
  // look "already past" when it is still morning in Addis Ababa.
  private salonNow(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Addis_Ababa',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());const g=(t:string)=>p.find(x=>x.type===t)?.value??'';return{date:`${g('year')}-${g('month')}-${g('day')}`,minutes:(Number(g('hour'))%24)*60+Number(g('minute'))};}
  today=this.salonNow().date;
- serviceId='';choiceId='';packageMode=false;packageIds:string[]=[];workerId='any';branchId='';date=this.today;time='';name='';phone='';notes='';
+ serviceId='';packageMode=false;packageIds:string[]=[];workerId='any';branchId='';date=this.today;time='';name='';phone='';notes='';
  calendar:'ethiopian'|'european'='ethiopian';
  ethMonths=ETHIOPIAN_MONTHS;
  private ethToday=gregorianIsoToEthiopian(this.today)??{year:2019,month:1,day:1};
  ethYear=this.ethToday.year;ethMonth=this.ethToday.month;ethDay=this.ethToday.day;
  cancelCode='';cancelPhone='';busy=signal(false);error=signal('');done=signal<Booking|null>(null);
  cancelMsg=signal('');cancelOk=signal(false);
+ dropdownOpen=signal(false);
  availability=signal<{time:string;available:boolean}[]|null>(null);
  availabilityLoading=signal(false);
  private availabilitySeq=0;
- private prefill=()=>{const s=localStorage.getItem('book-service');this.packageMode=false;this.packageIds=[];const w=localStorage.getItem('book-worker');const br=localStorage.getItem('book-branch');if(s){this.serviceId=s;this.choiceId=s;}if(br)this.branchId=this.store.resolveBranchId(br);if(w){this.workerId=w;this.syncBranchFromWorker();}else if(br){this.workerId='any';}this.time='';this.syncPackagePrefill();this.ensureWorkerValid();this.refreshAvailability();};
+ private onDocumentClick=(e:Event)=>{if(this.dropdownOpen()&&!(e.target as HTMLElement)?.closest?.('.servicedd-wrap'))this.closeDropdown();};
+ private onDocumentKeydown=(e:KeyboardEvent)=>{if(e.key==='Escape')this.closeDropdown();};
+ private prefill=()=>{const s=localStorage.getItem('book-service');this.packageMode=false;this.packageIds=[];const w=localStorage.getItem('book-worker');const br=localStorage.getItem('book-branch');if(s)this.serviceId=s;if(br)this.branchId=this.store.resolveBranchId(br);if(w){this.workerId=w;this.syncBranchFromWorker();}else if(br){this.workerId='any';}this.time='';this.syncPackagePrefill();this.ensureWorkerValid();this.refreshAvailability();};
  constructor(public store:StoreService,route:ActivatedRoute){
   this.serviceId=route.snapshot.queryParamMap.get('service')??localStorage.getItem('book-service')??'';
-  this.choiceId=this.serviceId;
   this.workerId=route.snapshot.queryParamMap.get('worker')??localStorage.getItem('book-worker')??'any';
   this.branchId=this.store.resolveBranchId(route.snapshot.queryParamMap.get('branch')??localStorage.getItem('book-branch'));
   this.syncBranchFromWorker();
-  window.addEventListener('book-prefill',this.prefill);void this.store.refreshMyBookings();
+  window.addEventListener('book-prefill',this.prefill);document.addEventListener('click',this.onDocumentClick);document.addEventListener('keydown',this.onDocumentKeydown);void this.store.refreshMyBookings();
   setTimeout(()=>{if(!this.serviceId){const first=this.store.services().find(s=>s.active&&s.category!=='Bridal & Packages')??this.store.services()[0];if(first)this.applyServiceSelection(first.id);}this.syncPackagePrefill();this.refreshAvailability();},0);
   // Branches/workers may arrive after this form opens (placeholders are
   // replaced by real records): keep the chosen branch/worker valid.
@@ -124,7 +168,7 @@ export class BookingComponent implements OnDestroy{
      &&this.ensureWorkerValid())later();
   });
  }
- ngOnDestroy(){window.removeEventListener('book-prefill',this.prefill);}
+ ngOnDestroy(){window.removeEventListener('book-prefill',this.prefill);document.removeEventListener('click',this.onDocumentClick);document.removeEventListener('keydown',this.onDocumentKeydown);}
  setCalendar(c:'ethiopian'|'european'){this.calendar=c;this.syncEthiopianFromDate();}
  private syncEthiopianFromDate(){const e=gregorianIsoToEthiopian(this.date);if(e){this.ethYear=e.year;this.ethMonth=e.month;this.ethDay=e.day;}}
  ethDays(){return Array.from({length:ethiopianDaysInMonth(this.ethYear,this.ethMonth)},(_,i)=>i+1);}
@@ -180,16 +224,16 @@ export class BookingComponent implements OnDestroy{
   if(this.packageMode||!this.serviceId)return false;
   const svc=this.store.services().find(s=>s.id===this.serviceId);
   if(svc?.category!=='Bridal & Packages')return false;
-  this.packageMode=true;this.packageIds=[svc.id];this.choiceId='__packages__';this.time='';
+  this.packageMode=true;this.packageIds=[svc.id];this.time='';
   this.ensureWorkerValid();
   return true;
  }
  private applyServiceSelection(id:string){
   const svc=this.store.services().find(s=>s.id===id);
   if(svc?.category==='Bridal & Packages'){
-   this.packageMode=true;this.packageIds=[id];this.serviceId=id;this.choiceId='__packages__';
+   this.packageMode=true;this.packageIds=[id];this.serviceId=id;
   }else{
-   this.packageMode=false;this.packageIds=[];this.serviceId=id;this.choiceId=id;
+   this.packageMode=false;this.packageIds=[];this.serviceId=id;
   }
  }
  /** Workers at a branch who can do the selected service/package.
@@ -223,18 +267,31 @@ export class BookingComponent implements OnDestroy{
   this.workerId='any';this.time='';
   return true;
  }
- onChoiceChange(id:string){
+ toggleDropdown(){this.dropdownOpen.update(v=>!v);}
+ closeDropdown(){this.dropdownOpen.set(false);}
+ /** Closed dropdown field text: selected service, or the ticked
+  * package names with their combined total price. */
+ dropdownText(){
+  if(this.packageMode){
+   const names=this.selectedServices().map(s=>s.name).join(' + ');
+   return names?`${names} — ${this.totalPrice().toLocaleString()} birr`
+               :'Choose one or more packages';
+  }
+  const svc=this.selectedServices()[0];
+  return svc?`${svc.name} — ${svc.price.toLocaleString()} birr`
+            :'Choose a service or packages';
+ }
+ /** Picking a Hair/Makeup/Nails row clears any ticked packages and
+  * closes the panel. Ticking packages keeps the panel open. */
+ chooseService(id:string){
   this.time='';
-  if(id==='__packages__'){
-   this.packageMode=true;this.choiceId=id;
-   if(!this.packageIds.length&&this.packages()[0])this.packageIds=[this.packages()[0].id];
-   this.serviceId=this.packageIds[0]??'';
-  }else this.applyServiceSelection(id);
+  this.applyServiceSelection(id);
+  this.closeDropdown();
   this.ensureWorkerValid();
   this.refreshAvailability();
  }
  togglePackage(id:string,checked:boolean){
-  this.packageMode=true;this.choiceId='__packages__';this.time='';
+  this.packageMode=true;this.time='';
   this.packageIds=checked
     ? [...new Set([...this.packageIds,id])]
     : this.packageIds.filter(x=>x!==id);
