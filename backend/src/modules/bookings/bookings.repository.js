@@ -80,8 +80,20 @@ function serialize(row) {
     ? row.serviceIds.map((id) => idToString(id)).filter(Boolean)
     : (services.length ? services.map((item) => item.serviceId)
       : [idToString(row.serviceId)].filter(Boolean));
+  // Main service = longest selected item (tie: higher price, then
+  // first selected). The booking worker is that service's main worker.
+  let main = null;
+  for (const item of services) {
+    if (!main || item.durationMin > main.durationMin
+      || (item.durationMin === main.durationMin && item.price > main.price)) {
+      main = item;
+    }
+  }
   return {
     ...row,
+    mainServiceId: main ? main.serviceId : idToString(row.serviceId),
+    mainServiceName: main ? main.name : (row.serviceName || null),
+    mainServiceDurationMin: main ? main.durationMin : null,
     id: idToString(row.id),
     serviceId: idToString(row.serviceId),
     serviceIds,
@@ -282,8 +294,20 @@ const BLOCKED_COLUMNS = `
 
 function serializeBlocked(row) {
   if (!row) return null;
+  // Main service = longest selected item (tie: higher price, then
+  // first selected). The booking worker is that service's main worker.
+  let main = null;
+  for (const item of services) {
+    if (!main || item.durationMin > main.durationMin
+      || (item.durationMin === main.durationMin && item.price > main.price)) {
+      main = item;
+    }
+  }
   return {
     ...row,
+    mainServiceId: main ? main.serviceId : idToString(row.serviceId),
+    mainServiceName: main ? main.name : (row.serviceName || null),
+    mainServiceDurationMin: main ? main.durationMin : null,
     id: idToString(row.id),
     workerId: row.workerId === null ? 'any' : idToString(row.workerId),
     date: normalizeDate(row.date),

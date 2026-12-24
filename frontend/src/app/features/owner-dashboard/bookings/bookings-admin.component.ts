@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { StoreService } from '../../../core/store.service';
 import { Booking, BookingStatus, Category, PaymentMethod, Service } from '../../../core/models';
-import { canWorkerDoAllServices, formatDuration, selectedServiceTotals } from '../../booking/booking-logic';
+import { eligibleWorkers, formatDuration, selectedServiceTotals } from '../../booking/booking-logic';
 import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-calendar';
 
 @Component({
@@ -44,6 +44,9 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
                   @if (b.walkIn) { <br><span class="badge">walk-in</span> }</td>
               <td>{{ store.bookingServiceLabel(b) }}<br><span class="muted">{{ money(store.bookingTotalPrice(b)) }}@if(b.durationMin){ · {{ durationLabel(b.durationMin) }}}</span><br>
                   <span class="muted">{{ store.workerName(b.workerId) }}</span>
+                  @if ((b.services?.length || 0) > 1 && b.mainServiceName) {
+                    <br><small class="muted">Main worker for longest service: {{ b.mainServiceName }}@if (b.mainServiceDurationMin) { · {{ durationLabel(b.mainServiceDurationMin) }} }</small>
+                  }
                   @if (store.bookingBranchLabel(b)) {
                     <br><span class="badge">{{ store.bookingBranchLabel(b) }}</span>
                   }</td>
@@ -148,8 +151,11 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
           <option value="any">{{ walk.branchId ? 'Any available at this branch' : 'Choose a branch first' }}</option>
           @for (w of walkWorkers(); track w.id) { <option [value]="w.id">{{ w.name }}</option> }
         </select>
+        @if (walkMainWorkerMessage()) {
+          <p class="muted">{{ walkMainWorkerMessage() }}</p>
+        }
         @if (walk.branchId && walkWorkers().length === 0) {
-          <p class="error">No workers at this branch yet — add one in the Workers tab.</p>
+          <p class="error">{{ walkNoWorkerMessage() }}</p>
         }
         <label>Date</label><input type="date" name="wd" [(ngModel)]="walk.date" required>
         <label>Time</label>
@@ -230,10 +236,26 @@ export class BookingsAdminComponent {
     this.branchFilter = branchId;
     void this.store.reloadOwnerBookings(branchId || undefined);
   }
-  walkWorkers() {
-    const selected = this.walkSelectedServices();
-    return this.store.workersForBranch(this.walk.branchId)
-      .filter((w) => canWorkerDoAllServices(w, selected));
+  walkEligibility() {
+    return eligibleWorkers(
+      this.store.workersForBranch(this.walk.branchId),
+      this.walkSelectedServices(),
+    );
+  }
+  walkWorkers() { return this.walkEligibility().workers; }
+  walkMainWorkerMessage(): string {
+    const e = this.walkEligibility();
+    if (!this.walk.branchId || this.walkSelectedServices().length <= 1
+      || !e.fallback || !e.mainService || !e.workers.length) return '';
+    return `Main worker will be chosen for ${e.mainService.name} (${this.durationLabel(e.mainService.durationMin)}). Salon will arrange the other selected services.`;
+  }
+  walkNoWorkerMessage(): string {
+    const branchWorkers = this.store.workersForBranch(this.walk.branchId);
+    if (!branchWorkers.length) {
+      return 'No workers at this branch yet — add one in the Workers tab.';
+    }
+    const main = this.walkEligibility().mainService;
+    return `No worker for ${main?.name || 'the selected service'} at this branch yet — assign one in the Workers tab.`;
   }
   walkByCat(category: Category): Service[] {
     return this.store.services().filter((s) => s.active && s.category === category);

@@ -52,6 +52,54 @@ async function resolveSelectedServices(ids, { owner = false, client } = {}) {
   return services;
 }
 
+/**
+ * Main service for a combined booking: longest duration wins; ties go
+ * to higher price, then first selected.
+ */
+function mainService(services) {
+  let main = null;
+  for (const service of services || []) {
+    if (!main
+      || Number(service.durationMin || 0) > Number(main.durationMin || 0)
+      || (Number(service.durationMin || 0) === Number(main.durationMin || 0)
+        && Number(service.price || 0) > Number(main.price || 0))) {
+      main = service;
+    }
+  }
+  return main;
+}
+
+/**
+ * Prefer workers who can do ALL selected services. If nobody can, the
+ * main worker is chosen by the longest selected service instead of
+ * blocking the booking; the salon arranges the shorter services.
+ * Single-service behaviour is unchanged.
+ */
+function eligibleWorkers(workers, services) {
+  const main = mainService(services);
+  if (!services || services.length <= 1) {
+    return {
+      workers: workers.filter((worker) => (services || []).every(
+        (service) => canWorkerDoService(worker, service),
+      )),
+      mainService: main,
+      fallback: false,
+    };
+  }
+  const allCapable = workers.filter((worker) => services.every(
+    (service) => canWorkerDoService(worker, service),
+  ));
+  if (allCapable.length) {
+    return { workers: allCapable, mainService: main, fallback: false };
+  }
+  return {
+    workers: main
+      ? workers.filter((worker) => canWorkerDoService(worker, main)) : [],
+    mainService: main,
+    fallback: true,
+  };
+}
+
 function serviceTotals(services) {
   return {
     totalPrice: services.reduce((sum, service) => sum + Number(service.price || 0), 0),
@@ -87,17 +135,22 @@ async function getAvailability({ date, workerId, serviceId, serviceIds, branchId
   const { durationMin: selectedDuration, totalPrice } = serviceTotals(services);
   const durationMin = services.length ? selectedDuration : settings.slotMinutes;
 
-  let workers = await workersRepository.listWorkers();
+  let branchWorkers = await workersRepository.listWorkers();
   if (branchId !== undefined) {
-    workers = workers.filter((worker) => String(worker.branchId) === String(branchId));
+    branchWorkers = branchWorkers.filter(
+      (worker) => String(worker.branchId) === String(branchId),
+    );
   }
+  // Eligibility is decided against the whole branch pool first, so a
+  // named main worker is only used when nobody can do everything.
+  const eligibility = eligibleWorkers(branchWorkers, services);
+  let workers = eligibility.workers;
   if (workerId !== undefined && workerId !== 'any') {
+    if (!branchWorkers.some((worker) => String(worker.id) === String(workerId))) {
+      throw badRequest('Selected worker is not available.');
+    }
     workers = workers.filter((worker) => String(worker.id) === String(workerId));
-    if (workers.length === 0) throw badRequest('Selected worker is not available.');
   }
-  workers = workers.filter((worker) => services.every(
-    (service) => canWorkerDoService(worker, service),
-  ));
 
   const [bookings, blockedSlots] = await Promise.all([
     repository.listActiveBookingsForDate(date),
@@ -127,10 +180,20 @@ async function getAvailability({ date, workerId, serviceId, serviceIds, branchId
     return { ...slot, available: availableWorkerIds.length > 0, availableWorkerIds };
   });
 
-  return { ...base, open: true, durationMin, totalPrice, slots };
+  return {
+    ...base, open: true, durationMin, totalPrice, slots,
+    mainServiceId: eligibility.mainService
+      ? String(eligibility.mainService.id) : null,
+    mainServiceName: eligibility.mainService?.name || null,
+    mainServiceDurationMin: eligibility.mainService
+      ? Number(eligibility.mainService.durationMin || 0) : null,
+    mainWorkerFallback: eligibility.fallback,
+    eligibleWorkerIds: workers.map((worker) => String(worker.id)),
+  };
 }
 
 module.exports = {
   getAvailability, canWorkerDoService, isPackageService,
   selectedServiceIds, resolveSelectedServices, serviceTotals,
+  mainService, eligibleWorkers,
 };

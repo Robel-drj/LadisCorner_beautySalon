@@ -3,13 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { StoreService } from '../../core/store.service';
 import { Booking, CATEGORIES, Category, Service } from '../../core/models';
-import { canWorkerDoAllServices, formatDuration, selectedServiceTotals, workerAvailableForSlot } from './booking-logic';
+import { eligibleWorkers, formatDuration, selectedServiceTotals, workerAvailableForSlot } from './booking-logic';
 import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, formatBothCalendars, formatBothTimes, formatEthiopian, formatEthiopianTime, formatEuropean, formatEuropeanTime, gregorianIsoToEthiopian } from '../../core/ethiopian-calendar';
 @Component({selector:'app-booking',standalone:true,imports:[FormsModule],template:`
 <section class="block wrap"><div class="card bookcard"><h2>{{store.content().bookingHeading}}</h2>
 <p class="muted">{{store.content().bookingText}}</p>
 @if(done();as b){<div class="success"><h3>ተመዝግቧል — request received, {{b.customerName.split(' ')[0]}}!</h3>
-<p>Service: <strong>{{store.bookingServiceLabel(b)}}</strong><br>@if(branchLabel(b)){Branch: <strong>{{branchLabel(b)}}</strong>@if(branchLocation(b)){ — {{branchLocation(b)}}}<br>}With: {{store.workerName(b.workerId)}}<br>When: {{bothDates(b.date)}} at {{bothTimes(b.time)}}<br>Total price: {{price(b)}} birr@if(b.durationMin){ · {{durationLabel(b.durationMin)}}} — pay at salon<br>Booking code: <strong class="code">{{b.code}}</strong><br>Status: Waiting for the salon to confirm — we will call you</p>
+<p>Service: <strong>{{store.bookingServiceLabel(b)}}</strong><br>@if(branchLabel(b)){Branch: <strong>{{branchLabel(b)}}</strong>@if(branchLocation(b)){ — {{branchLocation(b)}}}<br>}With: {{store.workerName(b.workerId)}}@if((b.services?.length??0)>1&&b.mainServiceName){ (main worker for {{b.mainServiceName}})}<br>When: {{bothDates(b.date)}} at {{bothTimes(b.time)}}<br>Total price: {{price(b)}} birr@if(b.durationMin){ · {{durationLabel(b.durationMin)}}} — pay at salon<br>Booking code: <strong class="code">{{b.code}}</strong><br>Status: Waiting for the salon to confirm — we will call you</p>
 <p class="muted">Your time is held for you. Please arrive 10 minutes early@if(branchLabel(b)){ at {{branchLabel(b)}}}.</p>
 <button class="btn ghost" (click)="done.set(null)">Book another appointment</button></div>}
 @else{<form (ngSubmit)="submit()"><div class="formgrid">
@@ -20,6 +20,7 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 @if(store.activeBranches().length===0){<p class="muted">Booking is not available yet. Please check again soon.</p>}
 @else if(!branchId){<p class="muted">Choose a branch first — then you will see the workers at that branch.</p>}
 @else if(branchWorkers().length===0){<p class="error">No workers are listed at this branch yet.</p>}
+@if(mainWorkerMessage()){<p class="muted">{{mainWorkerMessage()}}</p>}
 @if(noCapableMessage()){<p class="error">{{noCapableMessage()}}</p>@if(branchWithCapable();as alt){<p><button type="button" class="btn ghost" (click)="chooseBranch(alt.id)">Book at {{alt.name}} instead</button></p>}}</div>
 <div><label>Your name</label><input name="name" [(ngModel)]="name" required placeholder="Your full name"></div>
 <div><label>Phone number</label><input name="phone" [(ngModel)]="phone" required inputmode="tel" placeholder="Phone number"></div>
@@ -215,10 +216,18 @@ export class BookingComponent implements OnDestroy{
  }
  /** Workers at a branch who can do the selected service/package.
   * Mirrors the backend: linked serviceIds first, specialties fallback. */
+ eligibilityAtBranch(branchId:string){
+  return eligibleWorkers(this.store.workersForBranch(branchId),this.selectedServices());
+ }
  capableAtBranch(branchId:string){
-  const selected=this.selectedServices();
-  return this.store.workersForBranch(branchId)
-    .filter(w=>canWorkerDoAllServices(w,selected));
+  return this.eligibilityAtBranch(branchId).workers;
+ }
+ /** Nobody can do everything: longest service chooses the main worker. */
+ mainWorkerMessage(){
+  if(!this.branchId||this.selectedServices().length<=1)return '';
+  const e=this.eligibilityAtBranch(this.branchId);
+  if(!e.fallback||!e.mainService||!e.workers.length)return '';
+  return `Main worker will be chosen for ${e.mainService.name} (${this.durationLabel(e.mainService.durationMin)}). Salon will arrange the other selected services.`;
  }
  capableWorkers(){return this.capableAtBranch(this.branchId);}
  /** Another branch that does have a worker for this service, if any. */
@@ -231,7 +240,9 @@ export class BookingComponent implements OnDestroy{
   const svc=this.service();
   const branch=this.store.branchById(this.branchId);
   const alt=this.branchWithCapable();
-  return `No worker for ${this.selectedLabel()||svc?.name||'this service'} at ${branch?.name??'this branch'} yet. `
+  const main=this.eligibilityAtBranch(this.branchId).mainService;
+  const wanted=this.selectedServices().length>1&&main?main.name:(this.selectedLabel()||svc?.name||'this service');
+  return `No worker for ${wanted} at ${branch?.name??'this branch'} yet. `
     +(alt?`Please choose ${alt.name}, or the owner must assign a worker to this branch in the dashboard.`
          :'The owner must assign a worker for it in the dashboard.');
  }
@@ -312,7 +323,7 @@ export class BookingComponent implements OnDestroy{
   const svc=this.service();
   if(this.workerId!=='any'&&this.capableWorkers().every(w=>w.id!==this.workerId)){
    const w=this.store.workers().find(x=>x.id===this.workerId);
-   return `${w?.name??'That worker'} does not do all selected services (${this.selectedLabel()||svc?.name||'this service'}). Please choose another worker, or “First available”.`;
+   const main=this.eligibilityAtBranch(this.branchId).mainService;return `${w?.name??'That worker'} cannot do ${this.selectedServices().length>1&&main?`the longest selected service (${main.name})`:`all selected services (${this.selectedLabel()||svc?.name||'this service'})`}. Please choose another worker, or “First available”.`;
   }
   const now=this.salonNow();
   if(this.date===now.date)return 'No times are left today for this service. Please choose tomorrow or another day.';

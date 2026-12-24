@@ -14,6 +14,7 @@ const financeService = require('../finance/finance.service');
 const repository = require('./bookings.repository');
 const {
   selectedServiceIds, resolveSelectedServices, serviceTotals,
+  mainService, eligibleWorkers,
 } = require('./availability.service');
 const { HELD_STATUSES } = require('./bookings.constants');
 
@@ -39,6 +40,26 @@ async function workerCanDoAllServices(client, worker, services) {
     if (!(await workerCanDoService(client, worker, service, linked))) return false;
   }
   return true;
+}
+
+/** Attach linked service ids so the pure eligibility rule can run. */
+async function withServiceIds(client, workers) {
+  const enriched = [];
+  for (const worker of workers) {
+    // eslint-disable-next-line no-await-in-loop
+    const serviceIds = worker.serviceIds
+      || await repository.workerServiceIds(client, worker.id);
+    enriched.push({ ...worker, serviceIds });
+  }
+  return enriched;
+}
+
+/**
+ * Eligible main workers from a branch pool: all-capable workers first;
+ * if none, workers who can do the longest selected service.
+ */
+async function eligibleBranchWorkers(client, workers, services) {
+  return eligibleWorkers(await withServiceIds(client, workers), services);
 }
 
 /**
@@ -130,13 +151,14 @@ async function createBooking(input, { owner = false, walkIn = false } = {}) {
     let worker = null;
     let branch = null;
     if (input.workerId === 'any' || input.workerId === undefined) {
-      const candidates = (await repository.lockActiveWorkers(client))
+      const branchPool = (await repository.lockActiveWorkers(client))
         .filter((candidate) => candidate.branchActive
           && (requestedBranchId === null
             || Number(candidate.branchId) === Number(requestedBranchId)));
+      const { workers: candidates } = await eligibleBranchWorkers(
+        client, branchPool, services,
+      );
       for (const candidate of candidates) {
-        // eslint-disable-next-line no-await-in-loop
-        if (!(await workerCanDoAllServices(client, candidate, services))) continue;
         try {
           // eslint-disable-next-line no-await-in-loop
           await assertSlotFree(client, {
@@ -160,9 +182,20 @@ async function createBooking(input, { owner = false, walkIn = false } = {}) {
       // Derive the branch from the worker when none was sent; a sent
       // branchId must be active and match the worker's branch.
       branch = await resolveBookingBranch(client, worker, requestedBranchId);
-      if (!(owner && input.force)
-          && !(await workerCanDoAllServices(client, worker, services))) {
-        throw badRequest(`${worker.name} does not offer all selected services (${serviceNames}). Please choose another worker.`);
+      if (!(owner && input.force)) {
+        const branchPool = (await repository.lockActiveWorkers(client))
+          .filter((candidate) => candidate.branchActive
+            && Number(candidate.branchId) === Number(branch.id));
+        // Include the named worker even if inactive/owner walk-in.
+        const pool = branchPool.some((c) => Number(c.id) === Number(worker.id))
+          ? branchPool : [...branchPool, worker];
+        const { workers: eligible, mainService: main, fallback } =
+          await eligibleBranchWorkers(client, pool, services);
+        if (!eligible.some((c) => Number(c.id) === Number(worker.id))) {
+          throw badRequest(fallback && main
+            ? `${worker.name} cannot do the longest selected service (${main.name}). Please choose another worker.`
+            : `${worker.name} does not offer all selected services (${serviceNames}). Please choose another worker.`);
+        }
       }
       await assertSlotFree(client, {
         workerId: worker.id, date: input.date,
@@ -350,7 +383,17 @@ async function moveBooking(id, { date, time, workerId, branchId, force }, extraF
     delete extraFields.branchId;
 
     if (!force && !(await workerCanDoAllServices(client, worker, services))) {
-      throw badRequest(`${worker.name} does not offer all selected services (${serviceNames}).`);
+      // A combined booking's main worker only has to do the longest
+      // selected service; the salon arranges the shorter ones.
+      const main = services.length > 1 ? mainService(services) : null;
+      const linked = await repository.workerServiceIds(client, worker.id);
+      const canMain = main
+        && await workerCanDoService(client, worker, main, linked);
+      if (!canMain) {
+        throw badRequest(main
+          ? `${worker.name} cannot do the longest selected service (${main.name}).`
+          : `${worker.name} does not offer all selected services (${serviceNames}).`);
+      }
     }
 
     const endTime = addMinutes(time, durationMin);
@@ -477,6 +520,6 @@ module.exports = {
   createBooking, lookupBooking, cancelBookingByCode, listBookings, getBooking,
   changeStatus, moveBooking, updateBooking, deleteBooking,
   listBlockedSlots, createBlockedSlot, deleteBlockedSlot, workerCanDoService,
-  workerCanDoAllServices,
+  workerCanDoAllServices, eligibleBranchWorkers,
   resolveBookingBranch,
 };

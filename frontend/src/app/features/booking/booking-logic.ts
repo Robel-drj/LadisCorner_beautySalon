@@ -72,6 +72,60 @@ export function canWorkerDoAllServices(
   return services.every((service) => canWorkerDoService(worker, service));
 }
 
+/**
+ * Main service for a combined booking: the selected item that takes the
+ * longest time. Ties go to the higher price, then the first selected.
+ */
+export function mainService<T extends PricedService>(services: T[]): T | null {
+  let main: T | null = null;
+  for (const service of services) {
+    if (!main
+      || Number(service.durationMin || 0) > Number(main.durationMin || 0)
+      || (Number(service.durationMin || 0) === Number(main.durationMin || 0)
+        && Number(service.price || 0) > Number(main.price || 0))) {
+      main = service;
+    }
+  }
+  return main;
+}
+
+export interface EligibleWorkers<W, S extends PricedService> {
+  workers: W[];
+  mainService: S | null;
+  /** True when nobody can do everything, so the longest service decides. */
+  fallback: boolean;
+}
+
+/**
+ * Workers who may take a combined booking. Prefer a worker who can do
+ * ALL selected services. If nobody can, do not block the customer:
+ * the main worker is chosen by the longest selected service and the
+ * salon arranges the shorter services. Single-service bookings keep
+ * the original rule exactly.
+ */
+export function eligibleWorkers<W extends WorkerCapability, S extends PricedService>(
+  workers: W[],
+  services: S[],
+): EligibleWorkers<W, S> {
+  const main = mainService(services);
+  if (services.length <= 1) {
+    return {
+      workers: workers.filter((w) => canWorkerDoAllServices(w, services)),
+      mainService: main,
+      fallback: false,
+    };
+  }
+  const allCapable = workers.filter((w) => canWorkerDoAllServices(w, services));
+  if (allCapable.length) {
+    return { workers: allCapable, mainService: main, fallback: false };
+  }
+  return {
+    workers: main ? workers.filter((w) => canWorkerDoService(w, main)) : [],
+    mainService: main,
+    fallback: true,
+  };
+}
+
 /** Combined customer-facing total for one or more selected services/packages. */
 export function selectedServiceTotals(services: PricedService[]): {
   totalPrice: number; durationMin: number; label: string;

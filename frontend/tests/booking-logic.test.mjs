@@ -112,3 +112,51 @@ test('cross-category multi-select totals Hair + Makeup + Nails + package', () =>
   assert.equal(canWorkerDoAllServices(
     { specialties: ['Hair', 'Makeup'], serviceIds: ['18'] }, selected), false);
 });
+
+import { eligibleWorkers, mainService }
+  from '../src/app/features/booking/booking-logic.ts';
+
+test('Albaso + Everyday makeup: longest service chooses main worker', () => {
+  const selected = [
+    { id: '1', name: 'Albaso / Shuruba styling', category: 'Hair', price: 1800, durationMin: 120 },
+    { id: '7', name: 'Everyday makeup', category: 'Makeup', price: 1200, durationMin: 45 },
+  ];
+  const workers = [
+    { id: 'meron', specialties: ['Hair', 'Bridal & Packages'], serviceIds: [] },
+    { id: 'selam', specialties: ['Makeup', 'Bridal & Packages'], serviceIds: [] },
+    { id: 'tigist', specialties: ['Hair'], serviceIds: [] },
+    { id: 'hanna', specialties: ['Nails'], serviceIds: [] },
+  ];
+  const result = eligibleWorkers(workers, selected);
+  assert.equal(mainService(selected).name, 'Albaso / Shuruba styling');
+  assert.equal(result.fallback, true);
+  assert.deepEqual(result.workers.map((w) => w.id), ['meron', 'tigist']);
+  assert.equal(selectedServiceTotals(selected).durationMin, 165);
+});
+
+test('all-capable worker is preferred over longest-service fallback', () => {
+  const selected = [
+    { id: '1', name: 'Albaso / Shuruba styling', category: 'Hair', price: 1800, durationMin: 120 },
+    { id: '7', name: 'Everyday makeup', category: 'Makeup', price: 1200, durationMin: 45 },
+  ];
+  const result = eligibleWorkers([
+    { id: 'hair-only', specialties: ['Hair'], serviceIds: [] },
+    { id: 'both', specialties: ['Hair', 'Makeup'], serviceIds: [] },
+  ], selected);
+  assert.equal(result.fallback, false);
+  assert.deepEqual(result.workers.map((w) => w.id), ['both']);
+});
+
+test('main service tie: higher price, then first selected; single unchanged', () => {
+  const a = { id: 'a', name: 'A', category: 'Hair', price: 100, durationMin: 60 };
+  const b = { id: 'b', name: 'B', category: 'Makeup', price: 200, durationMin: 60 };
+  const c = { id: 'c', name: 'C', category: 'Nails', price: 200, durationMin: 60 };
+  assert.equal(mainService([a, b, c]).id, 'b');
+  assert.equal(mainService([b, c]).id, 'b');
+  const single = eligibleWorkers([
+    { id: 'hair', specialties: ['Hair'], serviceIds: [] },
+    { id: 'makeup', specialties: ['Makeup'], serviceIds: [] },
+  ], [a]);
+  assert.equal(single.fallback, false);
+  assert.deepEqual(single.workers.map((w) => w.id), ['hair']);
+});

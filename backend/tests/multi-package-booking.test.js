@@ -104,3 +104,34 @@ test('cross-category serviceIds are accepted and totalled together', async () =>
     servicesRepository.getServiceById = original;
   }
 });
+
+test('Albaso + Everyday makeup falls back to longest-service main worker', () => {
+  const { eligibleWorkers, mainService } =
+    require('../src/modules/bookings/availability.service');
+  const selected = [
+    { id: 1, name: 'Albaso / Shuruba styling', category: 'Hair', price: 1800, durationMin: 120 },
+    { id: 7, name: 'Everyday makeup', category: 'Makeup', price: 1200, durationMin: 45 },
+  ];
+  const workers = [
+    { id: 1, name: 'Meron', specialties: ['Hair', 'Bridal & Packages'], serviceIds: [] },
+    { id: 2, name: 'Selam', specialties: ['Makeup', 'Bridal & Packages'], serviceIds: [] },
+    { id: 3, name: 'Tigist', specialties: ['Hair'], serviceIds: [] },
+    { id: 4, name: 'Hanna', specialties: ['Nails'], serviceIds: [] },
+  ];
+  const result = eligibleWorkers(workers, selected);
+  assert.equal(mainService(selected).name, 'Albaso / Shuruba styling');
+  assert.equal(result.fallback, true);
+  assert.deepEqual(result.workers.map((w) => w.name), ['Meron', 'Tigist']);
+  assert.equal(serviceTotals(selected).durationMin, 165);
+
+  const preferred = eligibleWorkers([
+    ...workers,
+    { id: 5, name: 'Both', specialties: ['Hair', 'Makeup'], serviceIds: [] },
+  ], selected);
+  assert.equal(preferred.fallback, false);
+  assert.deepEqual(preferred.workers.map((w) => w.name), ['Both']);
+
+  const noneForMain = eligibleWorkers([workers[1], workers[3]], selected);
+  assert.equal(noneForMain.fallback, true);
+  assert.deepEqual(noneForMain.workers, []);
+});
