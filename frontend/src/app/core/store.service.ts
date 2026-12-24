@@ -1,20 +1,20 @@
 import { Injectable, signal } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, timeout } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   BlockedSlot, Booking, BookingStatus, Branch, GalleryItem, Review, SalonSettings, Service, Worker,
   WorkerRating, WorkerRatingsOverview,
 } from './models';
-import { DEMO_BOOKINGS, DEMO_BRANCHES, DEMO_GALLERY, DEMO_REVIEWS, DEMO_SERVICES, DEMO_SETTINGS, DEMO_WORKERS } from './demo-data';
-import { mergeContent } from './website-content';
+import { DEFAULT_CONTENT, mergeContent } from './website-content';
 import { formatEthiopianTime, formatEuropeanTime } from './ethiopian-calendar';
 import { WebsiteContent } from './models';
 
 /**
- * Single source of truth (signals). Tries the API first; falls back to demo
- * data so the demo site works before the backend is running. Every owner
- * mutation updates local state immediately and also sends it to the API.
+ * Single source of truth (signals), populated only from the API.
+ * Initial public data is empty/blank: reload shows a loading state,
+ * never seed/demo content, while the backend wakes up. Owner mutations
+ * update local state and send the change to the API.
  *
  * Expected API (base = environment.apiBaseUrl):
  *   GET    /services /workers /gallery /reviews /settings /branches
@@ -27,30 +27,40 @@ import { WebsiteContent } from './models';
  *   POST|PUT|DELETE /owner/services|workers|gallery[/:id]
  *   PUT    /owner/settings   PUT /owner/theme   POST /auth/login
  * Workers carry branchId/branchName; bookings carry branchId/branchName.
- * If GET /branches fails or is empty (old backend) two placeholder
- * branches are shown so the customer flow still works.
  */
+const EMPTY_SETTINGS: SalonSettings = {
+  name: 'Hilina Beauty Salon and Spa', tagline: '', phone: '', telegram: '',
+  address: '', openTime: '09:00', closeTime: '20:00', slotMinutes: 60,
+  openDays: [0, 1, 2, 3, 4, 5, 6], heroImageUrl: '', content: DEFAULT_CONTENT,
+};
+
+export type PublicLoadState = 'loading' | 'ready' | 'error';
+
 @Injectable({ providedIn: 'root' })
 export class StoreService {
   private api = environment.apiBaseUrl;
-  /** Public branches (active only from GET /branches), sorted.
-   * Starts as the two placeholders; replaced when the API answers. */
-  readonly branches = signal<Branch[]>(DEMO_BRANCHES);
+  /** Public branches (active only from GET /branches), sorted. */
+  readonly branches = signal<Branch[]>([]);
   /** Owner branch list incl. inactive (GET /owner/branches);
    * null until that load succeeds — then it is the source of truth. */
   readonly ownerBranches = signal<Branch[] | null>(null);
-  readonly services = signal<Service[]>(DEMO_SERVICES);
-  readonly workers = signal<Worker[]>(DEMO_WORKERS);
-  readonly gallery = signal<GalleryItem[]>(DEMO_GALLERY);
-  readonly reviews = signal<Review[]>(DEMO_REVIEWS);
+  readonly services = signal<Service[]>([]);
+  readonly workers = signal<Worker[]>([]);
+  readonly gallery = signal<GalleryItem[]>([]);
+  readonly reviews = signal<Review[]>([]);
   /** Owner-only list from GET /owner/bookings. Never shown to customers. */
-  readonly bookings = signal<Booking[]>(DEMO_BOOKINGS);
+  readonly bookings = signal<Booking[]>([]);
   /** This browser customer's own bookings, restored from localStorage
    * after a close/restart and refreshed from the database by code+phone. */
   readonly myBookings = signal<Booking[]>([]);
   readonly blocked = signal<BlockedSlot[]>([]);
-  readonly settings = signal<SalonSettings>(DEMO_SETTINGS);
+  readonly settings = signal<SalonSettings>(EMPTY_SETTINGS);
   readonly apiOnline = signal(false);
+  /** Public pages render only in 'ready'; owner routes bypass this gate. */
+  readonly publicState = signal<PublicLoadState>('loading');
+  readonly publicLoadError = signal('');
+  /** True once real settings arrived; owner forms must not save before. */
+  readonly settingsLoaded = signal(false);
 
   constructor(private http: HttpClient) {}
 
@@ -162,8 +172,8 @@ export class StoreService {
     return { ...settings, openTime, closeTime, content };
   }
   private normalizeSettings(v: any): SalonSettings {
-    return this.syncHours({ ...DEMO_SETTINGS, ...v,
-      openDays: Array.isArray(v?.openDays) ? v.openDays : DEMO_SETTINGS.openDays,
+    return this.syncHours({ ...EMPTY_SETTINGS, ...v,
+      openDays: Array.isArray(v?.openDays) ? v.openDays : EMPTY_SETTINGS.openDays,
       content: mergeContent(v?.content) });
   }
   private noCache() {
@@ -187,8 +197,9 @@ export class StoreService {
           try {
             const v = await firstValueFrom(
               this.http.get<any>(`${this.api}/settings`, this.noCache()));
-            if (!v?.name) return false;
+            if (!v || typeof v !== 'object') return false;
             this.settings.set(this.normalizeSettings(v));
+            this.settingsLoaded.set(true);
             this.apiOnline.set(true);
             return true;
           } catch { return false; }
@@ -203,10 +214,10 @@ export class StoreService {
     try {
       const v = await firstValueFrom(
         this.http.get<any[]>(`${this.api}/branches`, this.noCache()));
-      if (!Array.isArray(v) || !v.length) return false;
+      if (!Array.isArray(v)) return false;
       const active = this.sortBranches(v.map((x) => this.normBranch(x)))
         .filter((b) => b.isActive);
-      if (active.length) this.branches.set(active);
+      this.branches.set(active);
       this.apiOnline.set(true);
       return true;
     } catch { return false; }
@@ -233,26 +244,63 @@ export class StoreService {
 
   async init(): Promise<void> {
     this.restoreMyBookings();
-    const get = async <T>(path: string, apply: (v: T) => void) => {
-      try { apply(await firstValueFrom(this.http.get<T>(this.api + path))); this.apiOnline.set(true); }
-      catch { /* keep demo data */ }
-    };
-    await Promise.all([
-      this.refreshBranches(true),
-      get<Service[]>('/services', (v) => Array.isArray(v) && v.length && this.services.set(v.map(x=>this.normService(x)))),
-      get<Worker[]>('/workers', (v) => Array.isArray(v) && v.length && this.workers.set(v.map(x=>this.normWorker(x)))),
-      get<GalleryItem[]>('/gallery', (v) => Array.isArray(v) && v.length && this.gallery.set(v.map(x=>this.normGallery(x)))),
-      get<any[]>('/reviews', (v) => Array.isArray(v) && v.length && this.reviews.set(v.map((x:any)=>({id:String(x.id),name:x.name??x.customerName,area:x.area,service:x.service??x.serviceName,rating:Number(x.rating),text:x.text??x.comment})))),
-      this.refreshSettings(true),
-      // Own bookings: refresh each saved code+phone against the DB.
+    await this.loadPublic();
+    // Owner/customer-private loads never block the public loading gate.
+    void Promise.all([
       this.refreshMyBookings(),
-      // Owner list only when a login token already exists (page reload
-      // while logged in). After a fresh login, LoginComponent and the
-      // bookings page call reloadOwnerBookings() again, because at app
-      // start there was no token yet and this load could not succeed.
       this.reloadOwnerBookings(),
       this.reloadOwnerBranches(),
     ]);
+  }
+
+  /** Retry after a public load failure/timeout (loading screen button). */
+  async retryPublicLoad(): Promise<void> {
+    if (this.publicState() === 'loading') return;
+    await this.loadPublic();
+  }
+
+  private async loadPublic(): Promise<void> {
+    this.publicState.set('loading');
+    this.publicLoadError.set('');
+    // Render's free backend can take about a minute to wake; allow for
+    // that, then show a retry state instead of any fallback content.
+    const get = async <T>(path: string): Promise<T> =>
+      firstValueFrom(this.http.get<T>(this.api + path).pipe(timeout(90_000)));
+    try {
+      const [branches, services, workers, gallery, reviews, settings] =
+        await Promise.all([
+          get<any[]>('/branches'),
+          get<any[]>('/services'),
+          get<any[]>('/workers'),
+          get<any[]>('/gallery'),
+          get<any[]>('/reviews'),
+          get<any>('/settings'),
+        ]);
+      if (![branches, services, workers, gallery, reviews].every(Array.isArray)
+          || !settings || typeof settings !== 'object') {
+        throw new Error('The salon website returned incomplete data.');
+      }
+      this.branches.set(this.sortBranches(
+        branches.map((x) => this.normBranch(x))).filter((b) => b.isActive));
+      this.services.set(services.map((x) => this.normService(x)));
+      this.workers.set(workers.map((x) => this.normWorker(x)));
+      this.gallery.set(gallery.map((x) => this.normGallery(x)));
+      this.reviews.set(reviews.map((x: any) => ({
+        id: String(x.id), name: x.name ?? x.customerName ?? '', area: x.area,
+        service: x.service ?? x.serviceName ?? '', rating: Number(x.rating),
+        text: x.text ?? x.comment ?? '',
+      })));
+      this.settings.set(this.normalizeSettings(settings));
+      this.settingsLoaded.set(true);
+      this.settingsRefreshAt = Date.now();
+      this.apiOnline.set(true);
+      this.publicState.set('ready');
+    } catch {
+      this.apiOnline.set(false);
+      this.publicLoadError.set(
+        'The salon website could not load. Please check your connection and try again.');
+      this.publicState.set('error');
+    }
   }
 
   private static readonly MY_BOOKINGS_KEY = 'ladies-corner-my-bookings-v1';
@@ -381,21 +429,17 @@ export class StoreService {
   }
 
 
-  private photo(url:string, fallback:string):string{
-    if(!url || url.includes('.svg') || url.includes('images.unsplash.com')) return fallback;
-    return url;
+  private photo(url: unknown): string {
+    return typeof url === 'string' ? url.trim() : '';
   }
   private normService(x:any):Service{
-    const demo=DEMO_SERVICES.find(d=>d.name===x.name);
-    return {...x,id:String(x.id),category:(x.category==='Bridal'?'Bridal & Packages':x.category),price:Number(x.price),durationMin:Number(x.durationMin),imageUrl:this.photo(x.imageUrl,demo?.imageUrl??'assets/photos/albaso.jpg'),popular:x.popular??demo?.popular};
+    return {...x,id:String(x.id),category:(x.category==='Bridal'?'Bridal & Packages':x.category),price:Number(x.price),durationMin:Number(x.durationMin),imageUrl:this.photo(x.imageUrl),popular:x.popular??false};
   }
   private normWorker(x:any):Worker{
-    const demo=DEMO_WORKERS.find(d=>d.name===x.name);
-    return {...x,id:String(x.id),branchId:x.branchId!=null&&x.branchId!==''?String(x.branchId):undefined,branchName:x.branchName?String(x.branchName):undefined,specialties:(x.specialties??demo?.specialties??[]).map((c:string)=>c==='Bridal'?'Bridal & Packages':c),rating:Number(x.rating??5),ratingAverage:Number(x.ratingAverage??0),ratingCount:Number(x.ratingCount??0),imageUrl:this.photo(x.imageUrl,demo?.imageUrl??'assets/photos/worker-meron.jpg'),days:x.days??demo?.days,startTime:x.startTime??'09:00',endTime:x.endTime??'20:00'};
+    return {...x,id:String(x.id),branchId:x.branchId!=null&&x.branchId!==''?String(x.branchId):undefined,branchName:x.branchName?String(x.branchName):undefined,specialties:(x.specialties??[]).map((c:string)=>c==='Bridal'?'Bridal & Packages':c),rating:Number(x.rating??0),ratingAverage:Number(x.ratingAverage??0),ratingCount:Number(x.ratingCount??0),imageUrl:this.photo(x.imageUrl),days:x.days??[],startTime:x.startTime??'09:00',endTime:x.endTime??'20:00'};
   }
   private normGallery(x:any):GalleryItem{
-    const demo=DEMO_GALLERY.find(d=>d.title===x.title);
-    return {...x,id:String(x.id),category:(x.category==='Bridal'?'Bridal & Packages':x.category),imageUrl:this.photo(x.imageUrl,demo?.imageUrl??'assets/photos/albaso.jpg'),caption:x.caption??x.title};
+    return {...x,id:String(x.id),category:(x.category==='Bridal'?'Bridal & Packages':x.category),imageUrl:this.photo(x.imageUrl),caption:x.caption??x.title};
   }
   normBranch(x:any):Branch{
     return { id:String(x?.id??''), name:String(x?.name??'Branch'),
@@ -419,15 +463,9 @@ export class StoreService {
   branchName(id?:string|null, fallback?:string):string{
     return this.branchById(id)?.name ?? fallback ?? '';
   }
-  /** A placeholder id (branch-1/branch-2) chosen before the real list
-   * loaded maps to the same position in the real list; an unknown id
-   * resolves to '' so callers can ask again instead of booking wrong. */
+  /** Only a real loaded branch id resolves; anything else is ''. */
   resolveBranchId(id?:string|null):string{
-    if(!id) return '';
-    if(this.branchById(id)) return id;
-    const m=/^branch-(\d+)$/.exec(id);
-    if(m){ const list=this.activeBranches(); return list[Number(m[1])-1]?.id ?? list[0]?.id ?? ''; }
-    return '';
+    return id && this.branchById(id) ? id : '';
   }
   /** Workers of one branch. A legacy worker with no branchId yet
    * (old backend) is treated as available at every branch rather
@@ -456,7 +494,7 @@ export class StoreService {
     return `https://www.google.com/maps/search/?api=1&query=${q}`;
   }
   /** Owner branches incl. inactive. Keeps placeholders/public list
-   * when the endpoint is missing (old backend) or no login yet. */
+   * when the endpoint fails or there is no login yet. */
   async reloadOwnerBranches():Promise<boolean>{
     let token:string|null=null;
     try{ token=localStorage.getItem('lulit-token'); }catch{ /* ignore */ }
@@ -466,8 +504,7 @@ export class StoreService {
       if(!Array.isArray(v)) return false;
       const list=this.sortBranches(v.map(x=>this.normBranch(x)));
       this.ownerBranches.set(list);
-      const active=list.filter(b=>b.isActive);
-      if(active.length) this.branches.set(active);
+      this.branches.set(list.filter(b=>b.isActive));
       this.apiOnline.set(true);
       return true;
     }catch{ return false; }
@@ -475,38 +512,29 @@ export class StoreService {
   private applyBranchList(list:Branch[]):void{
     const sorted=this.sortBranches(list);
     this.ownerBranches.set(sorted);
-    const active=sorted.filter(b=>b.isActive);
-    if(active.length) this.branches.set(active);
+    this.branches.set(sorted.filter(b=>b.isActive));
   }
-  /** Create (no id) or edit a branch. Awaits the API so the owner
-   * sees a real error instead of a save that silently vanished;
-   * only a fully offline/demo session saves locally. */
+  /** Create (no id) or edit a branch through the API only. */
   async saveBranch(input:Branch):Promise<Branch>{
     const payload={ name:input.name.trim(), location:input.location.trim(),
       phone:input.phone.trim(), hours:input.hours.trim(),
       mapUrl:input.mapUrl.trim(), mapQuery:input.mapQuery.trim(),
       isActive:!!input.isActive, sortOrder:Number(input.sortOrder)||0 };
-    try{
-      const saved=input.id
-        ? await firstValueFrom(this.http.patch<any>(`${this.api}/owner/branches/${input.id}`,payload))
-        : await firstValueFrom(this.http.post<any>(`${this.api}/owner/branches`,payload));
-      const branch=this.normBranch(saved&&typeof saved==='object'&&saved.id?saved:{...payload,id:input.id||`branch-${Date.now()}`});
-      const list=this.allBranches().filter(b=>b.id!==branch.id&&b.id!==input.id);
-      this.applyBranchList([...list,branch]);
-      this.apiOnline.set(true);
-      return branch;
-    }catch(e:any){
-      if(this.apiOnline()) throw e;
-      const branch:Branch={...payload,id:input.id||`branch-${Date.now()}`};
-      this.applyBranchList([...this.allBranches().filter(b=>b.id!==branch.id),branch]);
-      return branch;
+    const saved=input.id
+      ? await firstValueFrom(this.http.patch<any>(`${this.api}/owner/branches/${input.id}`,payload))
+      : await firstValueFrom(this.http.post<any>(`${this.api}/owner/branches`,payload));
+    if (!saved || typeof saved !== 'object' || !saved.id) {
+      throw new Error('The backend did not confirm the branch save.');
     }
+    const branch=this.normBranch(saved);
+    const list=this.allBranches().filter(b=>b.id!==branch.id&&b.id!==input.id);
+    this.applyBranchList([...list,branch]);
+    this.apiOnline.set(true);
+    return branch;
   }
   async deleteBranch(id:string):Promise<void>{
-    try{
-      await firstValueFrom(this.http.delete(`${this.api}/owner/branches/${id}`));
-      this.apiOnline.set(true);
-    }catch(e:any){ if(this.apiOnline()) throw e; }
+    await firstValueFrom(this.http.delete(`${this.api}/owner/branches/${id}`));
+    this.apiOnline.set(true);
     this.applyBranchList(this.allBranches().filter(b=>b.id!==id));
   }
   openLabel(now=new Date()):string{
@@ -543,7 +571,7 @@ export class StoreService {
   /**
    * Real availability from the backend (held bookings + blocked slots +
    * package duration + salon-timezone past times). Returns null when the
-   * API is unreachable or ids are still demo ids, so the form can fall
+   * API is unreachable or ids are not database ids, so the form can fall
    * back to local rules instead of disabling every time.
    */
   async getAvailability(date: string, workerId: string, serviceId: string, branchId?: string):
@@ -586,26 +614,16 @@ export class StoreService {
 
   async createBooking(input: Omit<Booking, 'id' | 'code' | 'status'>): Promise<Booking> {
     const branchName = input.branchName || this.branchName(input.branchId) || undefined;
-    try {
-      const { branchName: _localOnly, ...rest } = input;
-      const payload = /^\d+$/.test(String(rest.branchId ?? '')) ? rest
-        : { ...rest, branchId: undefined };
-      const saved = await firstValueFrom(this.http.post<Booking>(`${this.api}/bookings`, payload));
-      const booking = this.normBooking(saved, { ...input, branchName, status: 'pending' as BookingStatus });
-      if (!booking.branchName && branchName) booking.branchName = branchName;
-      this.bookings.update((b) => [...b.filter((x) => x.id !== booking.id), booking]);
-      this.rememberMyBooking(booking);
-      return booking;
-    } catch (e) {
-      if (this.apiOnline()) throw e; // real server error (e.g. slot just taken)
-      const booking: Booking = {
-        ...input, branchName, id: `b${Date.now()}`,
-        code: `LUL-${Math.floor(1000 + Math.random() * 9000)}`, status: 'pending',
-      };
-      this.bookings.update((b) => [...b, booking]);
-      this.rememberMyBooking(booking);
-      return booking;
-    }
+    const { branchName: _localOnly, ...rest } = input;
+    const payload = /^\d+$/.test(String(rest.branchId ?? '')) ? rest
+      : { ...rest, branchId: undefined };
+    const saved = await firstValueFrom(this.http.post<Booking>(`${this.api}/bookings`, payload));
+    const booking = this.normBooking(saved, { ...input, branchName, status: 'pending' as BookingStatus });
+    if (!booking.branchName && branchName) booking.branchName = branchName;
+    this.bookings.update((b) => [...b.filter((x) => x.id !== booking.id), booking]);
+    this.rememberMyBooking(booking);
+    this.apiOnline.set(true);
+    return booking;
   }
 
   /** Rate the worker from a finished booking. Worker is chosen by the
@@ -639,24 +657,23 @@ export class StoreService {
   }
 
   async cancelBooking(code: string, phone: string): Promise<boolean> {
-    let apiOk = false;
     try {
       await firstValueFrom(this.http.post(`${this.api}/bookings/cancel`, { code, phone }));
-      apiOk = true; this.apiOnline.set(true);
-    } catch { /* fall through to local check */ }
-    let found = false;
-    this.bookings.update((list) => list.map((b) => {
-      if (b.code.toUpperCase() === code.trim().toUpperCase() &&
-          b.phone.replace(/\s/g, '') === phone.replace(/\s/g, '') &&
-          b.status !== 'cancelled') { found = true; return { ...b, status: 'cancelled' as BookingStatus }; }
-      return b;
-    }));
-    if (found || apiOk) this.forgetMyBooking(code, phone);
-    return found || apiOk;
+    } catch {
+      this.apiOnline.set(false);
+      return false;
+    }
+    this.apiOnline.set(true);
+    this.bookings.update((list) => list.map((b) =>
+      b.code.toUpperCase() === code.trim().toUpperCase()
+      && b.phone.replace(/\s/g, '') === phone.replace(/\s/g, '')
+        ? { ...b, status: 'cancelled' as BookingStatus } : b));
+    this.forgetMyBooking(code, phone);
+    return true;
   }
 
-  // ---- Owner operations (local-first, then API) ----
-  private send(req: ReturnType<HttpClient['post']>): void { req.subscribe({ error: () => undefined }); }
+  // ---- Owner operations (optimistic local state, then API) ----
+  private send(req: ReturnType<HttpClient['post']>): void { req.subscribe({ next: () => this.apiOnline.set(true), error: () => this.apiOnline.set(false) }); }
 
   updateBooking(id: string, patch: Partial<Booking>): void {
     this.bookings.update((list) => list.map((b) => (b.id === id ? { ...b, ...patch } : b)));

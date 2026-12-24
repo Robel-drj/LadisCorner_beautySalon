@@ -22,7 +22,6 @@
     "check": "node src/scripts/check-syntax.js",
     "dev": "node --watch src/server.js",
     "migrate": "node src/scripts/migrate.js",
-    "seed": "node src/scripts/seed.js",
     "start": "node src/server.js",
     "test": "node --test \"tests/**/*.test.js\""
   },

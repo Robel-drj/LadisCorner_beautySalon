@@ -6,7 +6,7 @@ import { PictureComponent } from '../../../shared/picture.component';
 import { PictureEditorComponent } from '../../../shared/picture-editor.component';
 
 const blank = (): GalleryItem => ({ id: '', title: '', category: 'Hair',
-  imageUrl: 'assets/photos/albaso.jpg', caption: '' });
+  imageUrl: '', caption: '' });
 
 @Component({
   selector: 'app-gallery-admin', standalone: true, imports: [FormsModule, PictureComponent, PictureEditorComponent],

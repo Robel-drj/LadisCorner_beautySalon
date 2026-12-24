@@ -3,7 +3,7 @@ LULIT BEAUTY SALON - START HERE
 1. Extract beauty-salon-transfer.zip inside this beauty-salon folder.
 2. After extraction, delete beauty-salon-transfer.zip.
 3. Open this beauty-salon folder in VS Code: File > Open Folder.
-4. Read README.md for PostgreSQL, backend, frontend, migrate, seed, and run steps.
+4. Read README.md for PostgreSQL, backend, frontend, migrate and run steps.
 
 Why the temporary ZIP is here:
 Muse cannot directly write backend .js script files on this PC because of PC protection. The ZIP is only for transfer into this folder. It is not the final deliverable.

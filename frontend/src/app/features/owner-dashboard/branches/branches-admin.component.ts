@@ -22,12 +22,12 @@ const blank = (sortOrder = 1): Branch => ({
       <div class="grid two">
         <div>
           <label>Branch name</label>
-          <input name="n" [(ngModel)]="form.name" required placeholder="e.g. Bole Branch">
+          <input name="n" [(ngModel)]="form.name" required placeholder="Branch name">
           <label>Location (shown to customers)</label>
           <textarea name="loc" rows="2" [(ngModel)]="form.location"
-            placeholder="e.g. Bole Medhanialem, near Edna Mall, Addis Ababa"></textarea>
+            placeholder="Branch location"></textarea>
           <label>Phone</label>
-          <input name="ph" [(ngModel)]="form.phone" inputmode="tel" placeholder="0911 23 45 67">
+          <input name="ph" [(ngModel)]="form.phone" inputmode="tel" placeholder="Branch phone">
           <label>Opening hours (shown on the branch card)</label>
           <input name="hr" [(ngModel)]="form.hours" placeholder="Leave empty to use the salon opening hours">
           <p class="muted hint">Leave empty — or keep the old default text — and this
@@ -38,7 +38,7 @@ const blank = (sortOrder = 1): Branch => ({
         <div>
           <label>Google Maps search words (mapQuery)</label>
           <input name="mq" [(ngModel)]="form.mapQuery"
-            placeholder="What to search in Google Maps, e.g. Edna Mall Bole Addis Ababa">
+            placeholder="What to search in Google Maps">
           <p class="muted hint">The map on the website searches these words.
             Leave empty to search the location above.</p>
           <label>Google Maps link (mapUrl, optional)</label>

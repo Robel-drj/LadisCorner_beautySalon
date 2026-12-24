@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, OnChanges } from '@angular/core';
 
 export type PictureFocus = 'person' | 'nails' | 'interior' | 'center';
 
@@ -25,9 +25,16 @@ export type PictureFocus = 'person' | 'nails' | 'interior' | 'center';
   standalone: true,
   template: `
     <div class="frame" [class]="size">
-      <img class="focused" [src]="resolvedSrc" [alt]="alt"
-           [style.object-position]="objectPosition"
-           [style.--owner-zoom]="zoomValue" [style.transform-origin]="objectPosition">
+      @if (resolvedSrc && !imageFailed) {
+        <img class="focused" [src]="resolvedSrc" [alt]="alt"
+             (error)="imageFailed = true"
+             [style.object-position]="objectPosition"
+             [style.--owner-zoom]="zoomValue" [style.transform-origin]="objectPosition">
+      } @else {
+        <div class="empty-picture" role="img" [attr.aria-label]="alt || 'No picture yet'">
+          <span aria-hidden="true">✿</span><small>No picture yet</small>
+        </div>
+      }
     </div>`,
   styles: [`
     :host { display: block; }
@@ -36,6 +43,13 @@ export type PictureFocus = 'person' | 'nails' | 'interior' | 'center';
       background: transparent; /* clean card/page background, no side bars */
       height: 240px; /* default card size */
     }
+    .empty-picture {
+      width: 100%; height: 100%; display: grid; place-content: center;
+      justify-items: center; gap: 4px; text-align: center;
+      background: var(--surface-alt); color: var(--muted);
+    }
+    .empty-picture span { font-size: 34px; line-height: 1; color: var(--accent); }
+    .empty-picture small { font-size: 13px; font-weight: 600; }
     .focused {
       width: 100%; height: 100%; display: block;
       object-fit: cover; /* fill frame, focus subject, never stretch */
@@ -50,7 +64,14 @@ export type PictureFocus = 'person' | 'nails' | 'interior' | 'center';
       transform: scale(calc(var(--owner-zoom, 1) * 1.045));
     }
     @media (prefers-reduced-motion: reduce) {
-      .focused { transition: none; }
+      .empty-picture {
+      width: 100%; height: 100%; display: grid; place-content: center;
+      justify-items: center; gap: 4px; text-align: center;
+      background: var(--surface-alt); color: var(--muted);
+    }
+    .empty-picture span { font-size: 34px; line-height: 1; color: var(--accent); }
+    .empty-picture small { font-size: 13px; font-weight: 600; }
+    .focused { transition: none; }
       .frame.card:hover .focused,
     .frame.service:hover .focused,
       .frame.gallery:hover .focused { transform: scale(var(--owner-zoom, 1)); }
@@ -91,7 +112,9 @@ export type PictureFocus = 'person' | 'nails' | 'interior' | 'center';
     }
   `],
 })
-export class PictureComponent {
+export class PictureComponent implements OnChanges {
+  imageFailed = false;
+  ngOnChanges(): void { this.imageFailed = false; }
   @Input({ required: true }) src = '';
   @Input() alt = '';
   /** Section size: hero | door | card | service | owner-service | gallery | owner-gallery | team | wide | preview | thumb */

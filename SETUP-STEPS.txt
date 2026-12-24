@@ -28,28 +28,28 @@ STEP 3 - Install backend
    cd backend
    npm install
 
-STEP 4 - Create tables
+STEP 4 - Create tables and owner account
 Run:
    npm run migrate
+This creates the tables and, on a fresh database only, the owner
+account from backend/.env plus blank salon settings. No demo data
+is added; enter real services, workers, branches and pictures in
+the owner dashboard after login.
 
-STEP 5 - Add demo data and owner account
-Run:
-   npm run seed
-
-STEP 6 - Run backend
+STEP 5 - Run backend
 Run:
    npm run dev
 
 Check in browser:
    http://localhost:3000/api/health
 
-STEP 7 - Install frontend
+STEP 6 - Install frontend
 Open a second terminal in VS Code.
 Run:
    cd frontend
    npm install
 
-STEP 8 - Run frontend
+STEP 7 - Run frontend
 Run:
    npm start
 

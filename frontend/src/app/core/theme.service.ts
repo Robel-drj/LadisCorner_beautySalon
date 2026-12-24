@@ -24,6 +24,8 @@ export class ThemeService {
   /** Owner-saved base theme (light mode). Dark mode never overwrites this. */
   readonly current = signal<Theme>(THEME_PRESETS[0]);
   readonly mode = signal<ColorMode>('light');
+  /** True once the server theme arrived; owner save waits for it. */
+  readonly loaded = signal(false);
 
   constructor(private http: HttpClient) {}
 
@@ -36,7 +38,7 @@ export class ThemeService {
     } catch { this.apply(THEME_PRESETS[0]); }
     // Server theme (if any) wins over local, but never blocks first paint.
     this.http.get<Theme>(`${environment.apiBaseUrl}/theme`).subscribe({
-      next: (t) => { if (t?.bg) this.apply(t); },
+      next: (t) => { if (t?.bg) this.apply(t); this.loaded.set(true); },
       error: () => undefined,
     });
   }

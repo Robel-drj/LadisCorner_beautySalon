@@ -7,8 +7,8 @@ import { PictureComponent } from '../../shared/picture.component';
   selector: 'app-gallery', standalone: true, imports: [PictureComponent],
   template: `
     <section class="block wrap">
-      <p class="eyebrow">Our work</p><h1>Recent work</h1>
-      <p class="muted">Real clients, real hair. Tap a photo to see it bigger, and show us the style you like when you come.</p>
+      <h1>{{ store.content().galleryHeading }}</h1>
+      @if (store.content().galleryText) { <p class="muted">{{ store.content().galleryText }}</p> }
       <div class="row" style="margin:16px 0 24px">
         <button class="chip" [class.on]="cat() === 'All'" (click)="cat.set('All')">All</button>
         @for (c of categories; track c) {
@@ -30,7 +30,7 @@ import { PictureComponent } from '../../shared/picture.component';
           </figure>
         }
       </div>
-      @if (filtered().length === 0) { <p class="card">No pictures in this category yet.</p> }
+      @if (filtered().length === 0) { <p class="card">{{ store.content().galleryEmptyText }}</p> }
     </section>`,
   styles: [`
     .gallery { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }

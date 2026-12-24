@@ -13,7 +13,7 @@ import { ThemeService } from '../../core/theme.service';
         <p class="eyebrow">Owner dashboard</p>
         <h2>{{ store.settings().name }} — owner dashboard</h2><p class='muted'>New bookings appear here by themselves. A booked time is disabled for other customers until you cancel it or finish and release it.</p>
         <p><span class="badge" [class.open]="store.apiOnline()" [class.closed]="!store.apiOnline()">
-          {{ store.apiOnline() ? 'API connected' : 'Demo mode (API offline)' }}</span></p>
+          {{ store.apiOnline() ? 'API connected' : 'API offline' }}</span></p>
         <nav>
           <a routerLink="bookings" routerLinkActive="on">Bookings</a>
           <a routerLink="services" routerLinkActive="on">Services & prices</a>

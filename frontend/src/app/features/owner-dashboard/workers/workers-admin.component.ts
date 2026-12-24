@@ -6,7 +6,7 @@ import { PictureComponent } from '../../../shared/picture.component';
 import { PictureEditorComponent } from '../../../shared/picture-editor.component';
 
 const blank = (branchId = ''): Worker => ({ id: '', branchId, name: '', role: '', specialties: ['Hair'],
-  bio: '', rating: 5, imageUrl: 'assets/photos/worker-meron.jpg', active: true });
+  bio: '', rating: 0, imageUrl: '', active: true });
 
 @Component({
   selector: 'app-workers-admin', standalone: true, imports: [FormsModule, PictureComponent, PictureEditorComponent],

@@ -6,7 +6,7 @@ import { PictureComponent } from '../../../shared/picture.component';
 import { PictureEditorComponent } from '../../../shared/picture-editor.component';
 
 const blank = (): Service => ({ id: '', name: '', category: 'Hair', description: '',
-  price: 0, durationMin: 60, imageUrl: 'assets/photos/albaso.jpg', active: true });
+  price: 0, durationMin: 60, imageUrl: '', active: true });
 
 @Component({
   selector: 'app-services-admin', standalone: true, imports: [FormsModule, PictureComponent, PictureEditorComponent],

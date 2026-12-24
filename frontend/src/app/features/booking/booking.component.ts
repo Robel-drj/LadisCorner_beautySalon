@@ -16,10 +16,11 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 <div class="branchgrid" role="group" aria-label="Choose your branch">
 @for(br of store.activeBranches();track br.id){<button type="button" class="branchcard" [class.on]="branchId===br.id" [attr.aria-pressed]="branchId===br.id" (click)="chooseBranch(br.id)"><strong>{{br.name}}</strong>@if(br.location){<span>{{br.location}}</span>}<span class="branchhours">{{store.branchHoursDisplay(br)}}</span></button>}
 </div>
-@if(!branchId){<p class="muted">Choose a branch first — then you will see the workers at that branch.</p>}
-@else if(branchWorkers().length===0){<p class="error">No workers are listed at this branch yet. Please choose the other branch or call us.</p>}</div>
-<div><label>Your name</label><input name="name" [(ngModel)]="name" required placeholder="e.g. Selamawit Alemu"></div>
-<div><label>Phone number</label><input name="phone" [(ngModel)]="phone" required inputmode="tel" placeholder="0911 23 45 67"></div>
+@if(store.activeBranches().length===0){<p class="muted">Booking is not available yet. Please check again soon.</p>}
+@else if(!branchId){<p class="muted">Choose a branch first — then you will see the workers at that branch.</p>}
+@else if(branchWorkers().length===0){<p class="error">No workers are listed at this branch yet.</p>}</div>
+<div><label>Your name</label><input name="name" [(ngModel)]="name" required placeholder="Your full name"></div>
+<div><label>Phone number</label><input name="phone" [(ngModel)]="phone" required inputmode="tel" placeholder="Phone number"></div>
 <div><label>Service</label><select name="service" [(ngModel)]="serviceId" (ngModelChange)="serviceId=$event;refreshAvailability()" required>
 @for(c of categories;track c){<optgroup [label]="c">@for(s of byCat(c);track s.id){<option [value]="s.id">{{s.name}} — {{s.price.toLocaleString()}} birr</option>}</optgroup>}</select></div>
 <div><label>Who do you want?</label><select name="worker" [(ngModel)]="workerId" [disabled]="!branchId" (ngModelChange)="workerId=$event;time='';refreshAvailability()"><option value="any">{{branchId?'First available at this branch':'Choose a branch first'}}</option>
@@ -216,7 +217,7 @@ export class BookingComponent implements OnDestroy{
   if(!this.serviceId)return this.error.set('Please choose a service.');
   if(!this.time||this.slotDisabled(this.time))return this.error.set('Please choose an available time.');
   if(this.name.trim().length<2)return this.error.set('Please enter your name.');
-  if(!/^(\+251|0)?[79]\d{8}$/.test(this.phone.replace(/[\s-]/g,'')))return this.error.set('Please enter a valid Ethiopian phone number, e.g. 0911 23 45 67.');
+  if(!/^(\+251|0)?[79]\d{8}$/.test(this.phone.replace(/[\s-]/g,'')))return this.error.set('Please enter a valid Ethiopian phone number.');
   this.busy.set(true);
   try{const b=await this.store.createBooking({serviceId:this.serviceId,workerId:this.workerId,branchId:this.branchId,date:this.date,time:this.time,customerName:this.name.trim(),phone:this.phone.trim(),notes:this.notes.trim()});
   this.done.set(b);this.time='';this.refreshAvailability();}catch{this.error.set('That time could not be booked — it may have just been taken. Please pick another time.');this.refreshAvailability();}

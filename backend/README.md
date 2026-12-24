@@ -11,17 +11,18 @@ the shapes the frontend models use; errors are
 cd backend
 npm install
 cp .env.example .env   # set DATABASE_URL, JWT_SECRET, OWNER_* values
-npm run migrate        # applies ../database/migrations/*.sql
-npm run seed           # demo content + owner account from .env
+npm run migrate        # migrations + minimal fresh-DB bootstrap
 npm run dev            # http://localhost:3000/api  (npm start for production)
 npm test               # unit/HTTP tests, no database needed
 npm run check          # node --check on every JS file
 ```
 
 PostgreSQL must be running and the database in `DATABASE_URL` must exist
-(`createdb beauty_salon`). The owner logs in with `OWNER_USERNAME` /
-`OWNER_PASSWORD` from `.env`; re-running `npm run seed` updates that
-account (password stored only as a bcrypt hash).
+(`createdb beauty_salon`). The owner logs in with `OWNER_USERNAME` / `OWNER_PASSWORD` from `.env`.
+On a fresh database, `npm run migrate` creates that owner account
+(password stored only as a bcrypt hash) and one blank settings row;
+it inserts no salon content. On an existing database it never changes
+the owner account or saved content.
 
 ## Layout
 
@@ -38,7 +39,7 @@ src/
     salon-settings/  site content, opening hours, theme
     uploads/         owner image uploads (multer -> Cloudinary; local disk fallback in dev)
     public/          GET /site aggregate
-  scripts/      migrate.js, seed.js, check-syntax.js
+  scripts/      migrate.js, bootstrap.js, check-syntax.js
 tests/          node:test suites (no DB required)
 uploads/        local-dev uploaded images, served at /uploads/<file>
 ```
@@ -73,7 +74,7 @@ with `{username, password}` or `{email, password}`; `GET /api/auth/me`):
 | PATCH/POST | `/api/owner/bookings/:id/move` | `{date, time, workerId?}` with conflict check |
 | GET/POST | `/api/owner/blocked-slots` | `{date, time, endTime?\|durationMin?, workerId\|"any", reason}` |
 | DELETE | `/api/owner/blocked-slots/:id` | |
-| GET/POST, PUT/PATCH/DELETE `/:id` | `/api/owner/services`, `/workers`, `/gallery`, `/reviews`, `/faqs`, `/branches` | full CRUD incl. inactive/unpublished; deleting a branch in use by workers/bookings is refused (409); worker create/update accept `branchId` (default Branch 1) |
+| GET/POST, PUT/PATCH/DELETE `/:id` | `/api/owner/services`, `/workers`, `/gallery`, `/reviews`, `/faqs`, `/branches` | full CRUD incl. inactive/unpublished; deleting a branch in use by workers/bookings is refused (409); worker create/update accept `branchId` (defaults to first branch) |
 | GET/PUT/PATCH | `/api/owner/settings`, `/api/owner/theme` | partial updates merge |
 | POST | `/api/owner/uploads` | multipart field `image` (or `file`); JPEG/PNG/WebP/GIF, size limit `MAX_UPLOAD_MB`; production uploads to Cloudinary and returns its `secure_url` as `{url, path, imageUrl}` plus `publicId` |
 | DELETE | `/api/owner/uploads/:filenameOrPublicIdOrEncodedUrl` | deletes the Cloudinary picture (or local-dev file); a stored `secure_url#focus=...` may be URL-encoded |

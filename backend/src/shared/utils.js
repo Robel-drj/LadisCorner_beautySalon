@@ -2,7 +2,7 @@
 
 const crypto = require('crypto');
 
-/** Strip spaces/dashes/brackets so '+251 911 234 567' matches '+251911234567'. */
+/** Strip spaces/dashes/brackets so spaced and compact phone forms match. */
 function normalizePhone(phone) {
   return String(phone || '').replace(/[\s\-()]/g, '');
 }

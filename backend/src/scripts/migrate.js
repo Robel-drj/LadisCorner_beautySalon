@@ -1,8 +1,12 @@
 'use strict';
 
-/** Apply database/migrations/*.sql in order, once each. Safe to re-run. */
+/** Apply database/migrations/*.sql in order, once each, then run the
+ * minimal bootstrap (owner + blank settings row only when missing).
+ * Safe to re-run; existing owner data is never changed. */
 const { pool, withTransaction } = require('../config/db');
 const { listSqlFiles } = require('./sqlFiles');
+const env = require('../config/env');
+const { ensureMinimalBootstrap } = require('./bootstrap');
 
 async function migrate() {
   await pool.query(`
@@ -25,6 +29,13 @@ async function migrate() {
     });
     console.log(`applied ${file.name}`);
   }
+  const boot = await ensureMinimalBootstrap(pool, env.owner);
+  console.log(boot.settingsCreated
+    ? 'bootstrap blank salon settings created'
+    : 'bootstrap salon settings already exist (unchanged)');
+  console.log(boot.ownerCreated
+    ? `bootstrap owner "${env.owner.username}" created from environment`
+    : 'bootstrap owner already exists (unchanged)');
   console.log('Migrations complete.');
 }
 

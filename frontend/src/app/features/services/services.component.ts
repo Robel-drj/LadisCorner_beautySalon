@@ -9,10 +9,10 @@ import { PictureComponent } from '../../shared/picture.component';
   selector: 'app-services', standalone: true, imports: [FormsModule, RouterLink, PictureComponent],
   template: `
     <section class="block wrap">
-      <p class="eyebrow">Menu</p><h1>Our services</h1>
-      <p class="muted">Honest prices in birr. If your hair needs something different, we tell you before we start — no surprises at the till.</p>
+      <h1>{{ store.content().servicesHeading }}</h1>
+      @if (store.content().servicesText) { <p class="muted">{{ store.content().servicesText }}</p> }
       <div class="row tools">
-        <input class="search" type="search" placeholder="Search services… e.g. braids"
+        <input class="search" type="search" [placeholder]="store.content().servicesSearchPlaceholder"
                [(ngModel)]="query" (ngModelChange)="querySig.set($event)">
       </div>
       <div class="row" style="margin:16px 0 24px">
@@ -21,7 +21,7 @@ import { PictureComponent } from '../../shared/picture.component';
           <button class="chip" [class.on]="cat() === c" (click)="cat.set(c)">{{ c }}</button>
         }
       </div>
-      @if (filtered().length === 0) { <p class="card">No services match your search.</p> }
+      @if (filtered().length === 0) { <p class="card">{{ store.content().servicesEmptyText }}</p> }
       <div class="grid compact-grid">
         @for (s of filtered(); track s.id) {
           <article class="card service-card">

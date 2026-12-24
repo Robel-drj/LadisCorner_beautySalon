@@ -7,8 +7,14 @@ import { environment } from '../../environments/environment';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  readonly loggedIn = signal(!!localStorage.getItem('lulit-token'));
-  constructor(private http: HttpClient) {}
+  readonly loggedIn = signal(false);
+  constructor(private http: HttpClient) {
+    // Clear any legacy offline token; only a backend JWT logs the owner in.
+    if (localStorage.getItem('lulit-token') === 'demo-token') {
+      localStorage.removeItem('lulit-token');
+    }
+    this.loggedIn.set(!!localStorage.getItem('lulit-token'));
+  }
 
   async login(username: string, password: string): Promise<boolean> {
     try {
@@ -17,10 +23,6 @@ export class AuthService {
       if (res?.token) { localStorage.setItem('lulit-token', res.token); this.loggedIn.set(true); return true; }
       return false;
     } catch {
-      // Demo fallback while the backend is not running. Remove for production.
-      if (username.trim().toLowerCase() === 'owner' && password === 'owner123') {
-        localStorage.setItem('lulit-token', 'demo-token'); this.loggedIn.set(true); return true;
-      }
       return false;
     }
   }

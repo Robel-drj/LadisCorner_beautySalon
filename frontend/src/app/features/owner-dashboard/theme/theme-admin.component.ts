@@ -46,9 +46,9 @@ type ColorKey = Exclude<keyof Theme, 'name'>;
       <h2 style="margin-top:28px">Preview</h2>
       <div class="preview">
         <p class="eyebrow">Hilina Beauty Salon and Spa</p>
-        <h3>Habesha Braids</h3>
-        <p class="muted">Traditional braiding with a tibeb-inspired finish.</p>
-        <p class="row"><span class="price">1,800 birr</span>
+        <h3>Preview heading</h3>
+        <p class="muted">Preview text in the colours you choose.</p>
+        <p class="row"><span class="price">Price</span>
           <span class="badge">Hair</span>
           <button class="btn small" type="button">Book now</button>
           <button class="btn small ghost" type="button">See services</button></p>
@@ -56,9 +56,9 @@ type ColorKey = Exclude<keyof Theme, 'name'>;
 
       @if (msg()) { <p class="ok">{{ msg() }}</p> }
       <p class="row" style="margin-top:20px">
-        <button class="btn" (click)="save()">Save theme</button>
+        <button class="btn" (click)="save()" [disabled]="!theme.loaded()">{{ theme.loaded() ? 'Save theme' : 'Loading saved theme…' }}</button>
         <button class="btn ghost" (click)="undo()">Undo preview</button>
-        <button class="btn danger" (click)="reset()">Reset to Coffee & White</button>
+        <button class="btn danger" (click)="reset()" [disabled]="!theme.loaded()">Reset to Coffee & White</button>
       </p>
     </div>`,
   styles: [`
@@ -88,16 +88,28 @@ export class ThemeAdminComponent {
   constructor(public theme: ThemeService) {
     this.saved = { ...theme.current() };
     this.draft = { ...theme.current() };
+    if (!theme.loaded()) {
+      const timer = setInterval(() => {
+        if (theme.loaded()) {
+          clearInterval(timer);
+          this.saved = { ...theme.current() };
+          this.draft = { ...theme.current() };
+        }
+      }, 300);
+      setTimeout(() => clearInterval(timer), 95_000);
+    }
   }
   choose(p: Theme): void { this.draft = { ...p }; this.preview(); }
   preview(): void { this.theme.preview({ ...this.draft, name: 'Custom' }); }
   save(): void {
+    if (!this.theme.loaded()) return;
     this.theme.save({ ...this.draft });
     this.saved = { ...this.draft };
     this.msg.set('Theme saved. Customers now see these colours.');
   }
   undo(): void { this.draft = { ...this.saved }; this.theme.preview(this.saved); this.msg.set(''); }
   reset(): void {
+    if (!this.theme.loaded()) return;
     this.theme.reset();
     this.draft = { ...this.theme.current() }; this.saved = { ...this.draft };
     this.msg.set('Theme reset to Coffee & White.');

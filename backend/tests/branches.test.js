@@ -2,7 +2,7 @@
 
 /**
  * Branch tests that need no database: validation schemas, serializers,
- * branch resolution with a fake DB client, the migration/seed SQL, and
+ * branch resolution with a fake DB client, the migration SQL, and
  * HTTP auth/validation responses that happen before any SQL runs.
  */
 process.env.NODE_ENV = 'test';
@@ -155,14 +155,12 @@ test('booking branch must exist and be active', async () => {
   );
 });
 
-test('migration 005 creates branches and backfills workers/bookings', () => {
+test('migration 005 creates branches without inserting starter rows', () => {
   const sql = fs.readFileSync(
     path.join(databaseDir, 'migrations', '005_branches.sql'), 'utf8',
   );
   assert.match(sql, /CREATE TABLE IF NOT EXISTS branches/);
-  assert.match(sql, /'Branch 1', 'Wesen, around Kota Zero'/);
-  assert.match(sql, /'Branch 2', 'Location to be added'/);
-  assert.match(sql, /WHERE NOT EXISTS \(SELECT 1 FROM branches\)/);
+  assert.doesNotMatch(sql, /INSERT INTO branches/);
   assert.match(sql, /ALTER TABLE workers\s+ADD COLUMN IF NOT EXISTS branch_id/);
   assert.match(sql, /ALTER TABLE bookings ADD COLUMN IF NOT EXISTS branch_id/);
   assert.match(sql, /UPDATE workers[\s\S]*?WHERE branch_id IS NULL/);
@@ -172,13 +170,13 @@ test('migration 005 creates branches and backfills workers/bookings', () => {
   assert.match(sql, /ON DELETE RESTRICT/);
 });
 
-test('seed adds starter branches only if none exist (no overwrite)', () => {
-  const sql = fs.readFileSync(
-    path.join(databaseDir, 'seeds', '001_demo_content.sql'), 'utf8',
-  );
-  assert.match(sql, /to_regclass\('branches'\)/);
-  assert.match(sql, /'Branch 1', 'Wesen, around Kota Zero'/);
-  assert.match(sql, /WHERE NOT EXISTS \(SELECT 1 FROM branches\)/);
+test('no seed script or seed SQL remains', () => {
+  assert.equal(fs.existsSync(path.join(__dirname, '..', 'src', 'scripts', 'seed.js')), false);
+  assert.equal(fs.existsSync(path.join(databaseDir, 'seeds')), false);
+  const pkg = JSON.parse(fs.readFileSync(
+    path.join(__dirname, '..', 'package.json'), 'utf8',
+  ));
+  assert.equal(pkg.scripts.seed, undefined);
 });
 
 // ---- HTTP: auth + validation happen before any SQL -----------------------

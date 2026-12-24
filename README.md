@@ -6,7 +6,7 @@ Full project for a beauty salon client website and owner dashboard.
 - **Backend:** Express (`backend/`)
 - **Database:** PostgreSQL (`database/`)
 
-Demo direction: Ethiopian salon in Bole, Addis Ababa; light coffee with white default colors; Hair, Makeup, Nails and Bridal services; clean wide pictures in two columns; full pictures displayed without cropping or stretching; owner can change website colors from the dashboard.
+Production website with no seed/demo content: the public site shows only data saved in the database, with a loading screen while the backend wakes up. Light coffee with white is the default colour theme; the owner can change website colors, wording, pictures, services, workers and branches from the dashboard.
 
 ## Folder structure
 
@@ -18,18 +18,16 @@ beauty-salon/
     src/app/features/       home, services, gallery, workers, booking, auth
     src/app/features/owner-dashboard/
                             bookings, services, workers, gallery, settings, theme
-    src/assets/             replaceable demo SVG pictures
   backend/                  Express API
     src/config/             environment + PostgreSQL connection
     src/middleware/         auth, validation, errors, rate limiting
     src/modules/            auth, bookings, services, workers, gallery,
                             reviews, faqs, salon-settings, uploads, public
-    src/scripts/            migrate, seed, syntax check
+    src/scripts/            migrate (incl. minimal bootstrap), syntax check
     tests/                  backend tests
     uploads/                local-dev owner uploads (production uses Cloudinary)
   database/
     migrations/             PostgreSQL schema
-    seeds/                  demo salon content
   docs/                     extra notes if needed
 ```
 
@@ -59,13 +57,12 @@ Edit `backend/.env`:
 - Set `OWNER_USERNAME` and a strong `OWNER_PASSWORD`.
 - Keep `.env` private. Never share it.
 
-### 3. Install, migrate, seed, run backend
+### 3. Install, migrate, run backend
 
 ```powershell
 cd backend
 npm install
 npm run migrate
-npm run seed
 npm run dev
 ```
 
@@ -85,7 +82,7 @@ npm start
 Customer website: `http://localhost:4200`  
 Owner login: `http://localhost:4200/owner/login`
 
-Login with `OWNER_USERNAME` / `OWNER_PASSWORD` from `backend/.env` after seeding.
+Login with `OWNER_USERNAME` / `OWNER_PASSWORD` from `backend/.env`. On a fresh database, `npm run migrate` creates only the owner account and one blank settings row (salon name only) — no services, workers, branches, prices or pictures. Add real content from the owner dashboard. On an existing database, migrate never changes the owner account or saved content.
 
 ## Booking conflict and release logic
 
@@ -111,9 +108,9 @@ Changes saved through the API/database appear on the customer website.
 
 ## Pictures
 
-- Demo pictures are original SVG placeholders in `frontend/src/assets/`; replace them with the client's real photos.
+- No picture is shown by default. Empty picture fields render a neutral placeholder until the owner uploads or pastes a real picture.
 - Owner can use image URLs or upload pictures through the backend upload endpoint. Production uploads are stored permanently in Cloudinary (`CLOUDINARY_*` backend env vars); local development without those values uses `backend/uploads/`.
-- Pictures display in full with `object-fit: contain` over a soft blurred matching backdrop: no cropping and no stretching.
+- Pictures fill their frame with `object-fit: cover` and owner focus/zoom framing; they are never stretched and there are no blurred sides.
 
 ## Tests
 
@@ -129,5 +126,5 @@ npm run build
 ## Notes
 
 - Do not commit or share `backend/.env`, `node_modules/`, or build output.
-- Before giving the site to the client, replace demo name, phone, prices, workers, services, gallery pictures, and owner password with real details.
+- Before giving the site to the client, enter the real phone, location, prices, workers, services, branches and pictures in the owner dashboard, and use a strong private owner password.
 - For public deployment, use HTTPS, a strong owner password, database backups, and a production `JWT_SECRET`.

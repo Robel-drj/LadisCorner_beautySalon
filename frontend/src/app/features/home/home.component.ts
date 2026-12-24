@@ -8,13 +8,13 @@ import { BookingComponent } from '../booking/booking.component';
 import { RateWorkerComponent } from '../rate-worker/rate-worker.component';
 @Component({selector:'app-home',standalone:true,imports:[FormsModule,PictureComponent,BookingComponent,RateWorkerComponent],template:`
 <section class="hero wrap"><div>
-<p class="eyebrow">{{c().heroEyebrow}}</p>
-<h1>{{c().heroTitle}}</h1>
-<p class="muted lead">{{c().heroText}}</p>
+@if(c().heroEyebrow){<p class="eyebrow">{{c().heroEyebrow}}</p>}
+@if(c().heroTitle){<h1>{{c().heroTitle}}</h1>}
+@if(c().heroText){<p class="muted lead">{{c().heroText}}</p>}
 <p class="row"><a class="btn" href="#book">{{c().heroPrimaryButton}}</a><a class="btn ghost" href="#services">{{c().heroSecondaryButton}}</a></p>
-<div class="stats">@for(st of c().heroStats;track $index){<div><strong>{{st.value}}</strong><span>{{st.label}}</span></div>}</div>
-</div><figure class="herofig"><app-picture [src]="store.settings().heroImageUrl || 'assets/photos/hair-1.jpg'" alt="Hilina Beauty Salon and Spa — Ethiopian bride with albaso braided hairstyle and gold jewellery" size="hero" focus="person"/>
-<figcaption><strong>{{c().heroCaptionTitle}}</strong><br>{{c().heroCaptionText}}</figcaption></figure></section>
+@if(visibleStats().length){<div class="stats">@for(st of visibleStats();track $index){<div><strong>{{st.value}}</strong><span>{{st.label}}</span></div>}</div>}
+</div><figure class="herofig"><app-picture [src]="store.settings().heroImageUrl || ''" [alt]="store.settings().name" size="hero" focus="person"/>
+@if(c().heroCaptionTitle || c().heroCaptionText){<figcaption>@if(c().heroCaptionTitle){<strong>{{c().heroCaptionTitle}}</strong><br>}{{c().heroCaptionText}}</figcaption>}</figure></section>
 
 <section class="wrap doors">
 @for(d of doors();track d.name){<button class="door" [class.wide]="d.name==='Nails'" (click)="chooseCat(d.name)"><app-picture [src]="d.img" [alt]="d.name" size="door" [focus]="d.name==='Nails' ? 'nails' : 'person'"/><span class="doorlabel"><strong>{{d.label}}</strong><small>{{d.text}} →</small></span></button>}
@@ -31,11 +31,11 @@ import { RateWorkerComponent } from '../rate-worker/rate-worker.component';
 <p class="row between price-row"><span class="price">{{s.price.toLocaleString()}} birr</span><span class="time-chip">about {{duration(s.durationMin)}}</span></p>
 <button class="btn small bookbtn" (click)="bookService(s.id)">Book</button></div></article>}</div></section>
 
-<section class="wrap"><div class="bridal"><div class="bridalpic"><app-picture [src]="c().bridalImageUrl" alt="Habesha bride with curly hair, gold headpiece and traditional dress" size="wide" focus="person"/></div>
+@if(c().bridalTitle || c().bridalText || c().bridalImageUrl){<section class="wrap"><div class="bridal"><div class="bridalpic"><app-picture [src]="c().bridalImageUrl" alt="" size="wide" focus="person"/></div>
 <div class="bridaltext"><p class="eyebrow">{{c().bridalEyebrow}}</p><h2>{{c().bridalTitle}}</h2>
 <p style="white-space:pre-line">{{c().bridalText}}</p>
 <button class="btn" (click)="bookServiceByName('Bride\\'s full package')">{{c().bridalButton}}</button>
-<p class="muted">{{c().bridalNote}}</p></div></div></section>
+@if(c().bridalNote){<p class="muted">{{c().bridalNote}}</p>}</div></div></section>}
 
 <section id="gallery" class="block wrap"><h2>{{c().galleryHeading}}</h2><p class="muted">{{c().galleryText}}</p>
 <div class="row filter-row">@for(c of filters;track c){<button class="chip" [class.on]="gcat()===c" (click)="gcat.set(c)">{{c}}</button>}</div>
@@ -54,33 +54,35 @@ import { RateWorkerComponent } from '../rate-worker/rate-worker.component';
 <div class="pad"><h3>{{w.name}}</h3><p class="accent"><strong>{{w.role}}</strong></p>@if(store.workerBranchLabel(w)){<p><span class="badge">{{store.workerBranchLabel(w)}}</span></p>}<p class="worker-rating">{{ratingText(w)}}</p><p class="muted worker-bio">{{w.bio}}</p><p class="muted worker-days">In the salon: {{days(w.days)}} · {{store.workerHoursDisplay(w)}}</p>
 <button class="btn ghost small" (click)="bookWorker(w)">{{c().teamBookPrefix}} {{w.name}}</button></div></article>}</div>
 @if(teamWorkers().length===0){<p class="card">No workers are listed at this branch yet.</p>}
-<div class="smallplace"><div class="pic"><app-picture [src]="c().smallImageUrl" alt="Bridesmaids together at the salon" size="wide" focus="person"/></div>
-<div><h2>{{c().smallTitle}}</h2><p>{{c().smallText}}</p></div></div></section>
+@if(c().smallTitle || c().smallText || c().smallImageUrl){<div class="smallplace"><div class="pic"><app-picture [src]="c().smallImageUrl" alt="" size="wide" focus="person"/></div>
+<div>@if(c().smallTitle){<h2>{{c().smallTitle}}</h2>}@if(c().smallText){<p>{{c().smallText}}</p>}</div></div>}
 
-<section id="reviews" class="wrap"><h2>{{c().reviewsHeading}}</h2><div class="card review"><p class="stars">★★★★★</p>
-<p class="quote">“{{store.reviews()[reviewIdx()].text}}”</p>
-<p><strong>{{store.reviews()[reviewIdx()].name}}</strong> · {{store.reviews()[reviewIdx()].area}} · {{store.reviews()[reviewIdx()].service}}</p>
-<div class="row"><button class="chip" (click)="reviewStep(-1)">← Prev</button><span>{{reviewIdx()+1}} of {{store.reviews().length}}</span><button class="chip" (click)="reviewStep(1)">Next →</button></div></div></section>
+@if(store.reviews().length){<section id="reviews" class="wrap"><h2>{{c().reviewsHeading}}</h2><div class="card review"><p class="stars">★★★★★</p>
+<p class="quote">“{{currentReview()?.text}}”</p>
+<p><strong>{{currentReview()?.name}}</strong>@if(currentReview()?.area){ · {{currentReview()?.area}}}@if(currentReview()?.service){ · {{currentReview()?.service}}}</p>
+<div class="row"><button class="chip" (click)="reviewStep(-1)">← Prev</button><span>{{reviewIdx()+1}} of {{store.reviews().length}}</span><button class="chip" (click)="reviewStep(1)">Next →</button></div></div></section>}
 
 <app-booking id="book"/>
 
 <app-rate-worker/>
 
 <section id="visit" class="block wrap"><h2>{{c().visitHeading}}</h2>
-<p class="muted">We have {{store.activeBranches().length}} branches — choose the one nearest you. Tap a map to see the way, or open it in Google Maps.</p>
+@if(store.activeBranches().length>1){<p class="muted">We have {{store.activeBranches().length}} branches — choose the one nearest you.</p>}
+@else if(store.activeBranches().length===0){<p class="muted">Branch details will appear here soon.</p>}
 <div class="branch-cards">@for(br of store.activeBranches();track br.id){<article class="card branch-card">
 <h3>{{br.name}}</h3>
 @if(br.location){<p class="branch-loc">{{br.location}}</p>}
 @if(br.phone){<p>Phone / WhatsApp: <a [href]="'tel:'+telHref(br.phone)">{{br.phone}}</a></p>}
 <p class="muted branch-hours">{{store.branchHoursDisplay(br)}}</p>
-<iframe class="branch-map" [src]="mapEmbed(br)" [title]="'Map to '+br.name" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
-<p class="row branch-actions"><a class="btn small" [href]="store.branchMapOpenUrl(br)" target="_blank" rel="noopener">Open in Google Maps</a><button class="btn ghost small" (click)="bookBranch(br.id)">Book at this branch</button></p>
+@if(br.mapUrl || br.mapQuery || br.location){<iframe class="branch-map" [src]="mapEmbed(br)" [title]="'Map to '+br.name" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>}
+<p class="row branch-actions">@if(br.mapUrl || br.mapQuery || br.location){<a class="btn small" [href]="store.branchMapOpenUrl(br)" target="_blank" rel="noopener">Open in Google Maps</a>}<button class="btn ghost small" (click)="bookBranch(br.id)">Book at this branch</button></p>
 </article>}</div>
-<div class="two visit-grid"><div><p><strong>{{store.settings().name}}</strong><br><span style="white-space:pre-line">{{store.settings().address}}</span></p>
-<p>Phone / WhatsApp: <a href="tel:+251911234567">{{store.settings().phone}}</a><br>Telegram: {{store.settings().telegram}}</p>
+<div class="two visit-grid"><div><p><strong>{{store.settings().name}}</strong>@if(store.settings().address){<br><span style="white-space:pre-line">{{store.settings().address}}</span>}</p>
+@if(store.settings().phone){<p>Phone / WhatsApp: <a [href]="'tel:'+telHref(store.settings().phone)">{{store.settings().phone}}</a></p>}
+@if(store.settings().telegram){<p>Telegram: {{store.settings().telegram}}</p>}
 <h3>{{c().hoursHeading}}</h3><p class="prow"><span>{{c().weekdayHoursLabel}}</span><strong>{{c().weekdayHours}}</strong></p><p class="prow"><span>{{c().sundayHoursLabel}}</span><strong>{{c().sundayHours}}</strong></p>
-<p class="muted">{{c().hoursNote}}</p></div>
-<div><h2>{{c().questionsHeading}}</h2>@for(f of c().faqs;track $index){<details class="card faq"><summary>{{f.question}}</summary><p class="muted">{{f.answer}}</p></details>}</div></div></section>`,
+@if(c().hoursNote){<p class="muted">{{c().hoursNote}}</p>}</div>
+@if(c().faqs.length){<div><h2>{{c().questionsHeading}}</h2>@for(f of c().faqs;track $index){<details class="card faq"><summary>{{f.question}}</summary><p class="muted">{{f.answer}}</p></details>}</div>}</div></section>`,
 styles:[`
 .hero{display:grid;gap:32px;align-items:center;padding-top:24px;padding-bottom:32px}h1{font-size:clamp(38px,4.6vw,56px);font-weight:600}.lead{font-size:18px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}.stats strong{display:block;font-family:var(--font-heading);font-size:29px;color:var(--accent)}.stats span{color:var(--muted);font-size:14px}
 .herofig{margin:0 auto;position:relative;width:100%;max-width:500px}.herofig ::ng-deep .frame{border-radius:160px 160px 24px 24px;background:var(--surface-alt)}.herofig figcaption{position:absolute;left:16px;bottom:16px;max-width:calc(100% - 32px);box-sizing:border-box;background:color-mix(in srgb,var(--surface) 95%,transparent);border-radius:16px;padding:12px 16px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
@@ -149,6 +151,8 @@ export class HomeComponent{
  cat=signal<'All'|Category>('All'); gcat=signal<'All'|Category>('All');
  query=''; querySig=signal(''); lightbox=signal<number|null>(null); reviewIdx=signal(0); teamBranch=signal('');
  c=computed(()=>this.store.content());
+ visibleStats=computed(()=>this.c().heroStats.filter(st=>st.value?.trim()||st.label?.trim()));
+ currentReview=computed(()=>{const list=this.store.reviews();return list.length?list[Math.min(this.reviewIdx(),list.length-1)]:undefined;});
  doors=computed(()=>{const cats:Category[]=['Hair','Makeup','Nails'];
    return this.c().doors.map((d,i)=>({name:cats[i],label:d.name,text:d.text,img:d.imageUrl}));});
  filtered=computed(()=>{const q=this.querySig().trim().toLowerCase();return this.store.services().filter(s=>s.active&&(this.cat()==='All'||s.category===this.cat())&&(!q||`${s.name} ${s.description} ${s.category}`.toLowerCase().includes(q)));});
@@ -168,5 +172,5 @@ export class HomeComponent{
  bookServiceByName(name:string){const s=this.store.services().find(x=>x.name===name);if(s)this.bookService(s.id);}
  bookWorker(w:Worker){localStorage.setItem('book-worker',w.id);if(w.branchId)localStorage.setItem('book-branch',w.branchId);document.getElementById('book')?.scrollIntoView({behavior:'smooth'});window.dispatchEvent(new Event('book-prefill'));}
  step(d:number){const n=this.gfiltered().length;this.lightbox.set(((this.lightbox()??0)+d+n)%n);}
- reviewStep(d:number){const n=this.store.reviews().length;this.reviewIdx.set((this.reviewIdx()+d+n)%n);}
+ reviewStep(d:number){const n=this.store.reviews().length;if(n)this.reviewIdx.set((this.reviewIdx()+d+n)%n);}
 }

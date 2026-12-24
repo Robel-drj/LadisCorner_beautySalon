@@ -26,9 +26,11 @@ import { parsePictureFrame, resolvePictureSrc } from '../../shared/picture.compo
   imports: [RouterLink],
   template: `
   <section class="entry">
-    <img class="bg" [src]="photo()" [alt]="store.settings().name"
-         [style.object-position]="photoPosition()" [style.transform]="photoTransform()"
-         [style.transform-origin]="photoPosition()">
+    @if (photo()) {
+      <img class="bg" [src]="photo()" [alt]="store.settings().name"
+           [style.object-position]="photoPosition()" [style.transform]="photoTransform()"
+           [style.transform-origin]="photoPosition()">
+    }
     <div class="shade"></div>
 
     <header class="topbar">
@@ -38,7 +40,9 @@ import { parsePictureFrame, resolvePictureSrc } from '../../shared/picture.compo
         <span class="brandname">{{ store.content().headerBrand }}</span>
         <small>{{ store.content().headerSubtitle }}</small>
       </a>
-      <a class="iconbtn phone" [href]="telHref()" [attr.aria-label]="'Call ' + store.settings().phone">✆</a>
+      @if (store.settings().phone) {
+        <a class="iconbtn phone" [href]="telHref()" [attr.aria-label]="'Call ' + store.settings().phone">✆</a>
+      } @else { <span class="iconbtn" aria-hidden="true"></span> }
     </header>
 
     @if (menu()) {
@@ -55,10 +59,10 @@ import { parsePictureFrame, resolvePictureSrc } from '../../shared/picture.compo
     }
 
     <div class="centre">
-      <p class="eyebrow">{{ store.content().heroEyebrow }}</p>
+      @if (store.content().heroEyebrow) { <p class="eyebrow">{{ store.content().heroEyebrow }}</p> }
       <h1>{{ store.settings().name }}</h1>
-      <p class="tagline">{{ store.settings().tagline }}</p>
-      <p class="openline"><i [class.open]="store.isOpenNow()"></i>{{ store.openLabel() }} · {{ store.settings().address.split('\n')[0] }}</p>
+      @if (store.settings().tagline) { <p class="tagline">{{ store.settings().tagline }}</p> }
+      <p class="openline"><i [class.open]="store.isOpenNow()"></i>{{ store.openLabel() }}@if (store.settings().address) { · {{ store.settings().address.split('\n')[0] }} }</p>
       <div class="actions">
         <a class="gold" routerLink="/booking">Book now</a>
         <a class="outline" routerLink="/home">Visit site</a>
@@ -212,7 +216,7 @@ export class EntryComponent {
   constructor(public store: StoreService) {}
 
   private heroUrl(): string {
-    return this.store.settings().heroImageUrl || 'assets/photos/hair-1.jpg';
+    return this.store.settings().heroImageUrl || '';
   }
   photo(): string { return resolvePictureSrc(this.heroUrl()); }
   photoPosition(): string {

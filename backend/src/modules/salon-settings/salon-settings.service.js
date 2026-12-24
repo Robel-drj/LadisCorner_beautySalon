@@ -9,12 +9,11 @@ function mergeContent(saved) {
   if (!saved || typeof saved !== 'object') return base;
   for (const [key, value] of Object.entries(saved)) {
     if (value === undefined || value === null) continue;
-    if (Array.isArray(value)) { if (value.length) base[key] = value; }
-    else base[key] = value;
+    base[key] = value;
   }
   if (!Array.isArray(base.doors) || base.doors.length !== 3) base.doors = DEFAULT_CONTENT.doors;
   if (!Array.isArray(base.heroStats) || base.heroStats.length !== 3) base.heroStats = DEFAULT_CONTENT.heroStats;
-  if (!Array.isArray(base.faqs)) base.faqs = DEFAULT_CONTENT.faqs;
+  if (!Array.isArray(base.faqs)) base.faqs = [];
   return base;
 }
 

@@ -195,8 +195,8 @@ import { PictureEditorComponent } from '../../../shared/picture-editor.component
     @if (msg()) { <p class="ok">{{ msg() }}</p> }
     @if (error()) { <p class="err">{{ error() }}</p> }
     <p class="savebar">
-      <button class="btn" type="submit" [disabled]="busy() || uploading() > 0">
-        {{ busy() ? 'Saving…' : uploading() > 0 ? 'Uploading photo…' : 'Save website content' }}
+      <button class="btn" type="submit" [disabled]="busy() || uploading() > 0 || !loaded()">
+        {{ !loaded() ? 'Loading saved content…' : busy() ? 'Saving…' : uploading() > 0 ? 'Uploading photo…' : 'Save website content' }}
       </button>
     </p>
     </form>`,
@@ -213,22 +213,30 @@ import { PictureEditorComponent } from '../../../shared/picture-editor.component
   `],
 })
 export class ContentAdminComponent {
-  form: SalonSettings;
-  c: WebsiteContent;
+  form!: SalonSettings;
+  c!: WebsiteContent;
   sundayOpen = '10:00'; sundayClose = '18:00';
   msg = signal(''); error = signal(''); busy = signal(false);
-  uploading = signal(0);
+  uploading = signal(0); loaded = signal(false);
 
   constructor(public store: StoreService) {
-    const s = store.settings();
+    this.initForm();
+    if (store.settingsLoaded()) this.loaded.set(true);
+    else void store.refreshSettings(true).then((ok) => {
+      if (ok) { this.initForm(); this.loaded.set(true); }
+      else this.error.set('Saved content could not load. Refresh before editing, so blank fields cannot overwrite it.');
+    });
+  }
+  private initForm(): void {
+    const s = this.store.settings();
     this.form = { ...s, openDays: [...s.openDays],
-      heroImageUrl: s.heroImageUrl || 'assets/photos/hair-1.jpg' };
+      heroImageUrl: s.heroImageUrl || '' };
     this.c = mergeContent(s.content);
-    const sunday = store.sundayHours({ ...s, content: this.c });
+    const sunday = this.store.sundayHours({ ...s, content: this.c });
     this.sundayOpen = sunday.open; this.sundayClose = sunday.close;
     // Edit only the words before the hours; hours are re-added from
     // the saved opening/closing times on every save and display.
-    this.c.footerLine = store.footerPrefix(this.c.footerLine);
+    this.c.footerLine = this.store.footerPrefix(this.c.footerLine);
   }
   setUploading(on: boolean): void {
     this.uploading.update((n) => Math.max(0, n + (on ? 1 : -1)));
@@ -237,6 +245,7 @@ export class ContentAdminComponent {
   removeFaq(i: number): void { this.c.faqs = this.c.faqs.filter((_, x) => x !== i); }
 
   async save(): Promise<void> {
+    if (!this.loaded()) return;
     this.msg.set(''); this.error.set(''); this.busy.set(true);
     try {
       this.c.weekdayHours = `${this.form.openTime}–${this.form.closeTime}`;
@@ -244,7 +253,9 @@ export class ContentAdminComponent {
       await this.store.saveSettingsAsync({ ...this.form, content: this.c });
       const saved = this.store.settings();
       this.form = { ...saved, openDays: [...saved.openDays],
-        heroImageUrl: saved.heroImageUrl || 'assets/photos/hair-1.jpg' };
+        heroImageUrl: saved.heroImageUrl || '' };
+      this.c = mergeContent(saved.content);
+      this.c.footerLine = this.store.footerPrefix(this.c.footerLine);
       const sunday = this.store.sundayHours(saved);
       this.sundayOpen = sunday.open; this.sundayClose = sunday.close;
       this.msg.set('Saved and confirmed by the server — refresh the customer website on phone and PC to see the same changes.');

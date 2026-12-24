@@ -7,8 +7,8 @@ import { PictureComponent } from '../../shared/picture.component';
   selector: 'app-workers', standalone: true, imports: [RouterLink, PictureComponent],
   template: `
     <section class="block wrap">
-      <p class="eyebrow">Meet us</p><h1>Meet the girls</h1>
-      <p class="muted">Ask for your favourite by name when you book — many clients have “their” person.</p>
+      <h1>{{ store.content().teamHeading }}</h1>
+      @if (store.content().teamText) { <p class="muted">{{ store.content().teamText }}</p> }
       <div class="row branch-filter" role="group" aria-label="Filter team by branch">
         <button class="chip" [class.on]="!branchFilter()" (click)="branchFilter.set('')">All branches</button>
         @for (br of store.activeBranches(); track br.id) {
@@ -26,7 +26,7 @@ import { PictureComponent } from '../../shared/picture.component';
                 <p class="rating">{{ ratingText(w) }}</p>
                 <p class="bio">{{ w.bio }}</p>
                 <p class="row specialties">@for (s of w.specialties; track s) { <span class="badge">{{ s }}</span> }</p>
-                <a class="btn ghost small" [routerLink]="['/booking']" [queryParams]="{ worker: w.id, branch: w.branchId }">Book with {{ w.name.split(' ')[0] }}</a>
+                <a class="btn ghost small" [routerLink]="['/booking']" [queryParams]="{ worker: w.id, branch: w.branchId }">{{ store.content().teamBookPrefix }} {{ w.name.split(' ')[0] }}</a>
               </div>
             </article>
         }

@@ -44,7 +44,7 @@ import { PictureEditorComponent } from '../../../shared/picture-editor.component
         Sunday hours must be inside the Mon–Sat hours.</p>
       @if (msg()) { <p class="ok">{{ msg() }}</p> }
       @if (error()) { <p class="err">{{ error() }}</p> }
-      <p style="margin-top:16px"><button class="btn" type="submit" [disabled]="uploading() || busy()">{{ uploading() ? 'Uploading photo…' : busy() ? 'Saving…' : 'Save settings' }}</button></p>
+      <p style="margin-top:16px"><button class="btn" type="submit" [disabled]="uploading() || busy() || !loaded()">{{ !loaded() ? 'Loading saved settings…' : uploading() ? 'Uploading photo…' : busy() ? 'Saving…' : 'Save settings' }}</button></p>
     </form>`,
   styles: [`.two { grid-template-columns: 1fr 1fr; } .ok { color: #176b2c; font-weight: 600; } .err { color: #b3261e; font-weight: 600; overflow-wrap: anywhere; }
     @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }`],
@@ -55,14 +55,22 @@ export class SettingsAdminComponent {
     { value: 4, label: 'Thu' }, { value: 5, label: 'Fri' }, { value: 6, label: 'Sat' },
     { value: 0, label: 'Sun' },
   ];
-  form: SalonSettings;
+  form!: SalonSettings;
   sundayOpen = '10:00'; sundayClose = '18:00';
-  msg = signal(''); error = signal(''); uploading = signal(false); busy = signal(false);
+  msg = signal(''); error = signal(''); uploading = signal(false); busy = signal(false); loaded = signal(false);
   constructor(public store: StoreService) {
-    this.form = { ...store.settings(), openDays: [...store.settings().openDays],
-      content: mergeContent(store.settings().content),
-      heroImageUrl: store.settings().heroImageUrl || 'assets/photos/hair-1.jpg' };
-    const sunday = store.sundayHours(this.form);
+    this.initForm();
+    if (store.settingsLoaded()) this.loaded.set(true);
+    else void store.refreshSettings(true).then((ok) => {
+      if (ok) { this.initForm(); this.loaded.set(true); }
+      else this.error.set('Saved settings could not load. Refresh before editing, so blank fields cannot overwrite them.');
+    });
+  }
+  private initForm(): void {
+    const s = this.store.settings();
+    this.form = { ...s, openDays: [...s.openDays],
+      content: mergeContent(s.content), heroImageUrl: s.heroImageUrl || '' };
+    const sunday = this.store.sundayHours(this.form);
     this.sundayOpen = sunday.open; this.sundayClose = sunday.close;
   }
   toggleDay(d: number): void {
@@ -70,7 +78,7 @@ export class SettingsAdminComponent {
       ? this.form.openDays.filter((x) => x !== d) : [...this.form.openDays, d].sort();
   }
   async save(): Promise<void> {
-    if (this.busy()) return;
+    if (this.busy() || !this.loaded()) return;
     this.msg.set(''); this.error.set(''); this.busy.set(true);
     try {
       const content = mergeContent(this.form.content);
@@ -80,7 +88,7 @@ export class SettingsAdminComponent {
       const saved = this.store.settings();
       this.form = { ...saved, openDays: [...saved.openDays],
         content: mergeContent(saved.content),
-        heroImageUrl: saved.heroImageUrl || 'assets/photos/hair-1.jpg' };
+        heroImageUrl: saved.heroImageUrl || '' };
       const sunday = this.store.sundayHours(saved);
       this.sundayOpen = sunday.open; this.sundayClose = sunday.close;
       this.msg.set('Settings saved and confirmed by the server — refresh the customer site on phone and PC to see the same hours.');
