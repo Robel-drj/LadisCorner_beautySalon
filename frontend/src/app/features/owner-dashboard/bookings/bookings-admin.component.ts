@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { StoreService } from '../../../core/store.service';
-import { Booking, BookingStatus } from '../../../core/models';
+import { Booking, BookingStatus, PaymentMethod } from '../../../core/models';
 import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-calendar';
 
 @Component({
@@ -46,7 +46,15 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
                   @if (store.bookingBranchLabel(b)) {
                     <br><span class="badge">{{ store.bookingBranchLabel(b) }}</span>
                   }</td>
-              <td><span class="badge">{{ b.status }}</span></td>
+              <td><span class="badge">{{ b.status }}</span>
+                @if (b.paymentStatus) {
+                  <br><span class="badge">{{ paymentLabel(b) }}</span>
+                  <br><small class="muted">Paid {{ money(b.amountPaid || 0) }} · Due {{ money(b.balanceDue || 0) }}</small>
+                  @if ((b.refundDue || 0) > 0) { <br><small class="error">Refund due {{ money(b.refundDue || 0) }}</small> }
+                } @else if (b.status === 'pending') {
+                  <br><small class="muted">Confirm to create income</small>
+                }
+              </td>
               <td>
                 <div class="row acts">
                   @if (b.status === 'pending') {
@@ -59,7 +67,23 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
                             title="Free this time slot for other customers">Release slot</button>
                     <button class="btn small danger" (click)="set(b, 'cancelled')">Cancel</button>
                   }
+                  @if ((b.balanceDue || 0) > 0) {
+                    <button class="btn small" (click)="startPayment(b)">Record payment</button>
+                  }
                 </div>
+                @if (payingId() === b.id) {
+                  <form class="row" style="margin-top:10px" (ngSubmit)="savePayment(b)">
+                    <input type="number" name="payAmount" [(ngModel)]="pay.amount"
+                           min="0.01" step="0.01" style="max-width:140px" aria-label="Payment amount ETB">
+                    <select name="payMethod" [(ngModel)]="pay.paymentMethod" style="max-width:150px">
+                      @for (m of methods; track m) { <option [value]="m">{{ m }}</option> }
+                    </select>
+                    <input type="date" name="payDate" [(ngModel)]="pay.paymentDate" style="max-width:160px">
+                    <button class="btn small" type="submit" [disabled]="paying()">Save payment</button>
+                    <button class="btn small ghost" type="button" (click)="payingId.set('')">Close</button>
+                  </form>
+                  @if (paymentError()) { <p class="error">{{ paymentError() }}</p> }
+                }
                 @if (movingId() === b.id) {
                   <div class="row" style="margin-top:10px">
                     <input type="date" [(ngModel)]="moveDate" style="max-width:170px">
@@ -147,6 +171,10 @@ export class BookingsAdminComponent {
   filterDate = new Date().toISOString().slice(0, 10);
   statusFilter = ''; branchFilter = '';
   movingId = signal(''); moveDate = ''; moveTime = '';
+  payingId = signal(''); paying = signal(false); paymentError = signal('');
+  methods: PaymentMethod[] = ['Cash', 'Telebirr', 'Bank transfer', 'Card', 'Other'];
+  pay = { amount: 0, paymentMethod: 'Cash' as PaymentMethod,
+          paymentDate: new Date().toISOString().slice(0, 10) };
   walk = { name: '', phone: '', serviceId: '', workerId: 'any', branchId: '',
            date: new Date().toISOString().slice(0, 10), time: '09:00' };
   blk = { date: new Date().toISOString().slice(0, 10), time: '13:00', workerId: 'any', reason: '' };
@@ -185,6 +213,35 @@ export class BookingsAdminComponent {
     return this.store.bookings().filter((b) => b.date === t && b.status !== 'cancelled').length;
   }
   set(b: Booking, status: BookingStatus): void { this.store.updateBooking(b.id, { status }); }
+  money(value: number): string {
+    return `${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
+  }
+  paymentLabel(b: Booking): string {
+    return { expected: 'unpaid', partial: 'partially paid', paid: 'paid',
+      void: 'income void', refund_due: 'refund due', refunded: 'refunded' }[b.paymentStatus || 'expected'];
+  }
+  startPayment(b: Booking): void {
+    this.payingId.set(b.id);
+    this.paymentError.set('');
+    this.pay.amount = b.balanceDue || 0;
+    this.pay.paymentDate = new Date().toISOString().slice(0, 10);
+  }
+  async savePayment(b: Booking): Promise<void> {
+    this.paying.set(true);
+    this.paymentError.set('');
+    try {
+      await this.store.recordBookingPayment(b.id, {
+        amount: Number(this.pay.amount), paymentMethod: this.pay.paymentMethod,
+        paymentDate: this.pay.paymentDate, reference: b.code,
+      });
+      this.payingId.set('');
+    } catch (err) {
+      const anyErr = err as { error?: { message?: string } };
+      this.paymentError.set(anyErr?.error?.message || 'Payment could not be saved.');
+    } finally {
+      this.paying.set(false);
+    }
+  }
   startMove(b: Booking): void { this.movingId.set(b.id); this.moveDate = b.date; this.moveTime = b.time; }
   saveMove(b: Booking): void {
     this.store.updateBooking(b.id, { date: this.moveDate, time: this.moveTime, status: 'confirmed' });

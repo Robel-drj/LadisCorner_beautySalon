@@ -4,7 +4,7 @@ import { firstValueFrom, timeout } from 'rxjs';
 import { environment } from '../../environments/environment';
 import {
   BlockedSlot, Booking, BookingStatus, Branch, GalleryItem, Review, SalonSettings, Service, Worker,
-  WorkerRating, WorkerRatingsOverview,
+  WorkerRating, WorkerRatingsOverview, FinanceOverview, FinanceEntry, FinancePayment, FinanceRecurring, FinanceBudget,
 } from './models';
 import { DEFAULT_CONTENT, mergeContent } from './website-content';
 import { formatEthiopianTime, formatEuropeanTime } from './ethiopian-calendar';
@@ -26,6 +26,7 @@ import { WebsiteContent } from './models';
  *   GET|POST /owner/branches   PATCH|DELETE /owner/branches/:id
  *   POST|PUT|DELETE /owner/services|workers|gallery[/:id]
  *   PUT    /owner/settings   PUT /owner/theme   POST /auth/login
+ *   GET|POST|PATCH|DELETE /owner/finance... (owner-only income/expenses)
  * Workers carry branchId/branchName; bookings carry branchId/branchName.
  */
 const EMPTY_SETTINGS: SalonSettings = {
@@ -685,7 +686,10 @@ export class StoreService {
       if (this.isUsableOwnBooking(next)) this.rememberMyBooking(next);
       else this.forgetMyBooking(own.code, own.phone);
     }
-    this.send(this.http.patch(`${this.api}/owner/bookings/${id}`, patch));
+    this.http.patch(`${this.api}/owner/bookings/${id}`, patch).subscribe({
+      next: () => { this.apiOnline.set(true); void this.reloadOwnerBookings(); },
+      error: () => { this.apiOnline.set(false); void this.reloadOwnerBookings(); },
+    });
   }
   addWalkIn(input: Omit<Booking, 'id' | 'code' | 'status'>): void {
     const branchName = input.branchName || this.branchName(input.branchId) || undefined;
@@ -694,7 +698,10 @@ export class StoreService {
     const { branchName: _localOnly, ...rest } = booking;
     const payload = /^\d+$/.test(String(rest.branchId ?? '')) ? rest
       : { ...rest, branchId: undefined };
-    this.send(this.http.post(`${this.api}/owner/bookings/walk-in`, payload));
+    this.http.post(`${this.api}/owner/bookings/walk-in`, payload).subscribe({
+      next: () => { this.apiOnline.set(true); void this.reloadOwnerBookings(); },
+      error: () => { this.apiOnline.set(false); void this.reloadOwnerBookings(); },
+    });
   }
   blockSlot(input: Omit<BlockedSlot, 'id'>): void {
     const slot = { ...input, id: `x${Date.now()}` };
@@ -704,6 +711,76 @@ export class StoreService {
   unblockSlot(id: string): void {
     this.blocked.update((b) => b.filter((x) => x.id !== id));
     this.send(this.http.delete(`${this.api}/owner/blocked-slots/${id}`));
+  }
+
+
+  // ---- Owner finance (income & expenses; owner JWT via interceptor) ----
+  private financeQuery(filters: Record<string, string | undefined>): string {
+    const q = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined && value !== '') q.set(key, value);
+    }
+    const text = q.toString();
+    return text ? `?${text}` : '';
+  }
+  async financeOverview(filters: Record<string, string | undefined>): Promise<FinanceOverview> {
+    return firstValueFrom(this.http.get<FinanceOverview>(
+      `${this.api}/owner/finance${this.financeQuery(filters)}`));
+  }
+  async saveFinanceEntry(input: Record<string, unknown>, id?: string): Promise<FinanceEntry> {
+    return firstValueFrom(id
+      ? this.http.patch<FinanceEntry>(`${this.api}/owner/finance/entries/${id}`, input)
+      : this.http.post<FinanceEntry>(`${this.api}/owner/finance/entries`, input));
+  }
+  async deleteFinanceEntry(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`${this.api}/owner/finance/entries/${id}`));
+  }
+  async recordFinancePayment(entryId: string, input: Record<string, unknown>):
+      Promise<{ payment: FinancePayment; entry: FinanceEntry }> {
+    return firstValueFrom(this.http.post<{ payment: FinancePayment; entry: FinanceEntry }>(
+      `${this.api}/owner/finance/entries/${entryId}/payments`, input));
+  }
+  async recordBookingPayment(bookingId: string, input: Record<string, unknown>):
+      Promise<{ payment: FinancePayment; entry: FinanceEntry }> {
+    const result = await firstValueFrom(
+      this.http.post<{ payment: FinancePayment; entry: FinanceEntry }>(
+        `${this.api}/owner/finance/bookings/${bookingId}/payments`, input));
+    await this.reloadOwnerBookings();
+    return result;
+  }
+  async updateFinancePayment(id: string, input: Record<string, unknown>):
+      Promise<{ payment: FinancePayment; entry: FinanceEntry }> {
+    return firstValueFrom(this.http.patch<{ payment: FinancePayment; entry: FinanceEntry }>(
+      `${this.api}/owner/finance/payments/${id}`, input));
+  }
+  async deleteFinancePayment(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`${this.api}/owner/finance/payments/${id}`));
+  }
+  async saveRecurringExpense(input: Record<string, unknown>, id?: string):
+      Promise<FinanceRecurring> {
+    return firstValueFrom(id
+      ? this.http.patch<FinanceRecurring>(`${this.api}/owner/finance/recurring/${id}`, input)
+      : this.http.post<FinanceRecurring>(`${this.api}/owner/finance/recurring`, input));
+  }
+  async deleteRecurringExpense(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`${this.api}/owner/finance/recurring/${id}`));
+  }
+  async markRecurringPaid(id: string, input: Record<string, unknown>):
+      Promise<{ entry: FinanceEntry; recurring: FinanceRecurring }> {
+    return firstValueFrom(this.http.post<{ entry: FinanceEntry; recurring: FinanceRecurring }>(
+      `${this.api}/owner/finance/recurring/${id}/mark-paid`, input));
+  }
+  async saveFinanceBudget(input: Record<string, unknown>): Promise<FinanceBudget> {
+    return firstValueFrom(this.http.post<FinanceBudget>(
+      `${this.api}/owner/finance/budgets`, input));
+  }
+  async deleteFinanceBudget(id: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`${this.api}/owner/finance/budgets/${id}`));
+  }
+  async downloadFinanceCsv(filters: Record<string, string | undefined>): Promise<Blob> {
+    return firstValueFrom(this.http.get(
+      `${this.api}/owner/finance/export.csv${this.financeQuery(filters)}`,
+      { responseType: 'blob' }));
   }
 
   /** Uploads an owner-chosen picture file; returns the saved /uploads/... path. */

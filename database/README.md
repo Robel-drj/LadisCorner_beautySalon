@@ -12,6 +12,10 @@ migrations/006_branch_map_defaults.sql
                                map/location values on existing databases
 migrations/007_rename_salon_hilina.sql
                                renames old seeded name values to Hilina
+migrations/008_finance_tracker.sql
+                               owner finance entries/payments, recurring
+                               expenses and budgets; backfills confirmed/
+                               finished bookings once as unpaid income
 ```
 
 Apply from the backend folder:
@@ -42,3 +46,6 @@ Notes:
   409); set it inactive instead.
 - Contact details, prices and images start blank; the owner enters real
   details from the dashboard before going live.
+- Finance: `finance_entries.booking_id` is unique, so a confirmed
+  booking can never create duplicate income. `finance_payments` is the
+  payment/refund ledger. No finance seed/demo rows are inserted.

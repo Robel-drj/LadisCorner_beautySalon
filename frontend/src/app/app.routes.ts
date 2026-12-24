@@ -19,6 +19,7 @@ export const routes: Routes = [
       { path: 'services', loadComponent: () => import('./features/owner-dashboard/services/services-admin.component').then((m) => m.ServicesAdminComponent) },
       { path: 'workers', loadComponent: () => import('./features/owner-dashboard/workers/workers-admin.component').then((m) => m.WorkersAdminComponent) },
       { path: 'branches', loadComponent: () => import('./features/owner-dashboard/branches/branches-admin.component').then((m) => m.BranchesAdminComponent) },
+      { path: 'finance', loadComponent: () => import('./features/owner-dashboard/finance/finance-admin.component').then((m) => m.FinanceAdminComponent) },
       { path: 'worker-ratings', loadComponent: () => import('./features/owner-dashboard/worker-ratings/worker-ratings-admin.component').then((m) => m.WorkerRatingsAdminComponent) },
       { path: 'gallery', loadComponent: () => import('./features/owner-dashboard/gallery/gallery-admin.component').then((m) => m.GalleryAdminComponent) },
       { path: 'content', loadComponent: () => import('./features/owner-dashboard/content/content-admin.component').then((m) => m.ContentAdminComponent) },

@@ -18,7 +18,18 @@ const COLUMNS = `
 const SELECT_COLUMNS = `${COLUMNS},
   (SELECT s.name FROM services s WHERE s.id = bookings.service_id) AS "serviceName",
   (SELECT w.name FROM workers w WHERE w.id = bookings.worker_id) AS "workerName",
-  (SELECT b.name FROM branches b WHERE b.id = bookings.branch_id) AS "branchName"`;
+  (SELECT b.name FROM branches b WHERE b.id = bookings.branch_id) AS "branchName",
+  (SELECT f.id FROM finance_entries f WHERE f.booking_id = bookings.id) AS "financeEntryId",
+  (SELECT f.status FROM finance_entries f WHERE f.booking_id = bookings.id) AS "paymentStatus",
+  (SELECT f.amount + f.tip_amount FROM finance_entries f WHERE f.booking_id = bookings.id) AS "paymentTotal",
+  (SELECT f.amount_paid - f.refunded_amount FROM finance_entries f WHERE f.booking_id = bookings.id) AS "amountPaid",
+  (SELECT CASE WHEN f.status IN ('void','refund_due','refunded') THEN 0
+               ELSE GREATEST(f.amount + f.tip_amount - (f.amount_paid - f.refunded_amount), 0) END
+     FROM finance_entries f WHERE f.booking_id = bookings.id) AS "balanceDue",
+  (SELECT CASE WHEN f.full_refund_due
+               THEN GREATEST(f.amount_paid - f.refunded_amount, 0)
+               ELSE GREATEST(f.amount_paid - f.refunded_amount - (f.amount + f.tip_amount), 0) END
+     FROM finance_entries f WHERE f.booking_id = bookings.id) AS "refundDue"`;
 
 const FIELD_MAP = {
   code: 'booking_code', serviceId: 'service_id', workerId: 'worker_id',
@@ -43,6 +54,12 @@ function serialize(row) {
     time: normalizeTime(row.time),
     endTime: normalizeTime(row.endTime),
     totalPrice: row.totalPrice === null ? null : Number(row.totalPrice),
+    financeEntryId: idToString(row.financeEntryId ?? null),
+    paymentStatus: row.paymentStatus ?? null,
+    paymentTotal: row.paymentTotal == null ? null : Number(row.paymentTotal),
+    amountPaid: row.amountPaid == null ? null : Number(row.amountPaid),
+    balanceDue: row.balanceDue == null ? null : Number(row.balanceDue),
+    refundDue: row.refundDue == null ? null : Number(row.refundDue),
   };
 }
 
@@ -96,8 +113,8 @@ async function updateBooking(client, id, data) {
   return serialize(row);
 }
 
-async function deleteBooking(id) {
-  const { rowCount } = await query('DELETE FROM bookings WHERE id = $1', [id]);
+async function deleteBooking(id, db = { query }) {
+  const { rowCount } = await db.query('DELETE FROM bookings WHERE id = $1', [id]);
   return rowCount > 0;
 }
 

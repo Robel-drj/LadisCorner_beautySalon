@@ -22,7 +22,7 @@ beauty-salon/
     src/config/             environment + PostgreSQL connection
     src/middleware/         auth, validation, errors, rate limiting
     src/modules/            auth, bookings, services, workers, gallery,
-                            reviews, faqs, salon-settings, uploads, public
+                            reviews, faqs, salon-settings, finance, uploads, public
     src/scripts/            migrate (incl. minimal bootstrap), syntax check
     tests/                  backend tests
     uploads/                local-dev owner uploads (production uses Cloudinary)
@@ -98,6 +98,9 @@ Login with `OWNER_USERNAME` / `OWNER_PASSWORD` from `backend/.env`. On a fresh d
 From `/owner/login`, the owner manages:
 
 - Bookings, walk-ins, blocked times, release times
+- Income & expenses: confirmed booking/package income, partial/full payments,
+  refunds, manual income/expenses, recurring rent/salary/utilities,
+  monthly budgets, daily cash closing, CSV export and print report
 - Salon name, tagline, phone, Telegram, address, opening hours, open days, slot length, main picture
 - Services: name, category, description, price in birr, duration, picture, active/visible
 - Workers: add/edit/remove, name, role, specialties, picture, working days/hours, availability
@@ -128,3 +131,35 @@ npm run build
 - Do not commit or share `backend/.env`, `node_modules/`, or build output.
 - Before giving the site to the client, enter the real phone, location, prices, workers, services, branches and pictures in the owner dashboard, and use a strong private owner password.
 - For public deployment, use HTTPS, a strong owner password, database backups, and a production `JWT_SECRET`.
+
+## Income & expense tracker
+
+Owner dashboard → **Income & expenses** (owner login only).
+
+- Pending bookings do not count as income. When the owner confirms a
+  booking/package or adds a confirmed walk-in, exactly one expected
+  income entry is created from the booking price snapshot. Confirming
+  again does not double-count.
+- **Booking payments** shows unpaid / partially paid / paid, received
+  amount and balance due. Use **Mark fully paid** or **Record partial**,
+  choose Cash, Telebirr, Bank transfer, Card or Other, and save.
+  Tips can be added with a payment.
+- Cancelled/no-show unpaid income becomes void. If money was already
+  paid, it stays visible as **refund due** until the owner records the
+  refund; it is never silently deleted.
+- **Entries** adds manual income (product sale, deposit, other) and
+  expenses (rent, salary, supplies, utilities, transport, marketing,
+  maintenance, tax/fee, other, or a custom category), with branch,
+  worker, customer/vendor, payment method/date, reference/receipt and note.
+- **Overview** separates expected income, received income, outstanding
+  balance, expenses, net profit (received − expenses) and projected net
+  (expected − expenses), with Today / This week / This month / Last month /
+  Custom filters, chart, category/service/worker/branch breakdowns and
+  daily cash closing by payment method.
+- **Recurring & budgets** stores monthly rent/salary/utility reminders.
+  Mark paid creates the expense and moves the reminder to next month.
+  Monthly category budgets warn near and over the limit.
+- Export CSV uses the current filters. Print report prints the overview.
+- Existing confirmed/finished bookings are backfilled once as unpaid
+  expected income by migration 008. Released bookings are not backfilled
+  because the old data cannot prove they were confirmed/finished first.

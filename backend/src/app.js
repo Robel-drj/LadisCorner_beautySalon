@@ -17,6 +17,7 @@ const reviewsRoutes = require('./modules/reviews/reviews.routes');
 const faqsRoutes = require('./modules/faqs/faqs.routes');
 const bookingsRoutes = require('./modules/bookings/bookings.routes');
 const workerRatingsRoutes = require('./modules/worker-ratings/worker-ratings.routes');
+const financeRoutes = require('./modules/finance/finance.routes');
 const uploadsRoutes = require('./modules/uploads/uploads.routes');
 const publicRoutes = require('./modules/public/public.routes');
 
@@ -76,6 +77,7 @@ owner.use('/reviews', reviewsRoutes.ownerRouter);
 owner.use('/faqs', faqsRoutes.ownerRouter);
 owner.use(bookingsRoutes.ownerRouter); // /bookings..., /blocked-slots...
 owner.use('/worker-ratings', workerRatingsRoutes.ownerRouter);
+owner.use('/finance', financeRoutes.ownerRouter);
 owner.use('/uploads', uploadsRoutes.ownerRouter);
 app.use('/api/owner', owner);
 

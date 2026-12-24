@@ -37,6 +37,8 @@ src/
     bookings/        bookings, availability, blocked slots, conflict prevention
     services/  workers/  gallery/  reviews/  faqs/
     salon-settings/  site content, opening hours, theme
+    finance/         owner-only income/expenses, booking payments,
+                     recurring expenses, budgets, CSV export
     uploads/         owner image uploads (multer -> Cloudinary; local disk fallback in dev)
     public/          GET /site aggregate
   scripts/      migrate.js, bootstrap.js, check-syntax.js
@@ -76,6 +78,15 @@ with `{username, password}` or `{email, password}`; `GET /api/auth/me`):
 | DELETE | `/api/owner/blocked-slots/:id` | |
 | GET/POST, PUT/PATCH/DELETE `/:id` | `/api/owner/services`, `/workers`, `/gallery`, `/reviews`, `/faqs`, `/branches` | full CRUD incl. inactive/unpublished; deleting a branch in use by workers/bookings is refused (409); worker create/update accept `branchId` (defaults to first branch) |
 | GET/PUT/PATCH | `/api/owner/settings`, `/api/owner/theme` | partial updates merge |
+| GET | `/api/owner/finance` | filters `from,to,branchId,workerId,entryType,category,paymentMethod,status,source,q,groupBy`; summary, chart, breakdowns, entries, payments, recurring, budgets |
+| POST/PATCH/DELETE | `/api/owner/finance/entries[/:id]` | manual income/expense CRUD; booking entries are protected |
+| POST | `/api/owner/finance/entries/:id/payments` | record payment/refund `{kind?,amount,tipAmount?,paymentMethod,paymentDate,reference?,note?}` |
+| POST | `/api/owner/finance/bookings/:bookingId/payments` | record payment/refund for a confirmed booking |
+| PATCH/DELETE | `/api/owner/finance/payments/:id` | edit/delete one payment/refund |
+| POST/PATCH/DELETE | `/api/owner/finance/recurring[/:id]` | monthly recurring expense reminders |
+| POST | `/api/owner/finance/recurring/:id/mark-paid` | creates expense, advances reminder one month |
+| POST/DELETE | `/api/owner/finance/budgets[/:id]` | monthly category budgets (POST upserts) |
+| GET | `/api/owner/finance/export.csv` | filtered CSV download |
 | POST | `/api/owner/uploads` | multipart field `image` (or `file`); JPEG/PNG/WebP/GIF, size limit `MAX_UPLOAD_MB`; production uploads to Cloudinary and returns its `secure_url` as `{url, path, imageUrl}` plus `publicId` |
 | DELETE | `/api/owner/uploads/:filenameOrPublicIdOrEncodedUrl` | deletes the Cloudinary picture (or local-dev file); a stored `secure_url#focus=...` may be URL-encoded |
 
@@ -121,3 +132,19 @@ Helmet headers, CORS allow-list (`CORS_ORIGIN`), rate limits (general,
 login, booking), zod validation on every input, parameterized SQL,
 bcrypt password hashes, JWT owner auth. Set a long random `JWT_SECRET`
 and a strong `OWNER_PASSWORD` in `.env`; never commit `.env`.
+
+## Finance rules
+
+Confirming a booking/package (or creating a confirmed walk-in) creates
+exactly one expected income entry linked by unique `booking_id`, using
+the booking `total_price` snapshot. Pending bookings create none.
+Finished/released-after-confirmed income remains. Cancelled/no-show
+unpaid income is void; paid money becomes refund due until a refund is
+recorded. Moving/editing a booking updates its unpaid income date,
+branch, worker, service and amount; reducing the price below money
+received flags the excess as refund due. Payments are a ledger
+(`finance_payments`), so partial payments, tips, refunds and payment
+edits keep an audit trail. Money is PostgreSQL `NUMERIC(14,2)` and
+totals are summed in cents. Migration 008 backfills existing
+confirmed/finished bookings once as unpaid; released bookings are not
+backfilled because prior confirmation cannot be proven.

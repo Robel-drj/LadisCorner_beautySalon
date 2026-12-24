@@ -10,6 +10,7 @@ const { normalizePhone, generateBookingCode } = require('../../shared/utils');
 const settingsService = require('../salon-settings/salon-settings.service');
 const servicesRepository = require('../services/services.repository');
 const branchesService = require('../branches/branches.service');
+const financeService = require('../finance/finance.service');
 const repository = require('./bookings.repository');
 const { HELD_STATUSES } = require('./bookings.constants');
 
@@ -186,6 +187,9 @@ async function createBooking(input, { owner = false, walkIn = false } = {}) {
         const inserted = await repository.insertBooking(client, {
           ...data, code: generateBookingCode(isWalkIn ? 'WALK' : 'LUL'),
         });
+        await financeService.syncBookingFinance(client, {
+          ...inserted, serviceName: service.name,
+        });
         await client.query('RELEASE SAVEPOINT booking_insert');
         return inserted;
       } catch (err) {
@@ -220,9 +224,10 @@ async function cancelBookingByCode(code, phone) {
   await withTransaction(async (client) => {
     const locked = await repository.lockBooking(client, booking.id);
     if (locked && ['pending', 'confirmed'].includes(locked.status)) {
-      await repository.updateBooking(client, booking.id, {
+      const updated = await repository.updateBooking(client, booking.id, {
         status: 'cancelled', cancelledAt: new Date(),
       });
+      await financeService.syncBookingFinance(client, updated);
     }
   });
   return repository.getBookingById(booking.id);
@@ -251,7 +256,10 @@ async function changeStatus(id, action) {
   await withTransaction(async (client) => {
     const booking = await repository.lockBooking(client, id);
     if (!booking) throw notFound('Booking not found.');
-    if (booking.status === rule.to) return;
+    if (booking.status === rule.to) {
+      await financeService.syncBookingFinance(client, booking);
+      return;
+    }
     if (!rule.from.includes(booking.status)) {
       throw conflict(`Cannot ${action} a booking that is ${booking.status}.`);
     }
@@ -266,10 +274,11 @@ async function changeStatus(id, action) {
         throw conflict('That slot has been taken by another booking.');
       }
     }
-    await repository.updateBooking(client, id, {
+    const updated = await repository.updateBooking(client, id, {
       status: rule.to,
       cancelledAt: rule.to === 'cancelled' ? new Date() : null,
     });
+    await financeService.syncBookingFinance(client, updated);
   });
   return getBooking(id);
 }
@@ -320,7 +329,7 @@ async function moveBooking(id, { date, time, workerId, branchId, force }, extraF
       });
     }
 
-    await repository.updateBooking(client, id, {
+    const updated = await repository.updateBooking(client, id, {
       ...extraFields,
       serviceId,
       workerId: targetWorkerId,
@@ -332,6 +341,9 @@ async function moveBooking(id, { date, time, workerId, branchId, force }, extraF
       totalPrice: service.price,
       currency: service.currency,
       cancelledAt: resultingStatus === 'cancelled' ? new Date() : null,
+    });
+    await financeService.syncBookingFinance(client, {
+      ...updated, serviceName: service.name,
     });
   });
   return getBooking(id);
@@ -364,20 +376,32 @@ async function updateBooking(id, data) {
       .find((key) => ALLOWED_TRANSITIONS[key].to === fields.status);
     const { status, ...rest } = fields;
     if (Object.keys(rest).length > 0) {
-      await withTransaction((client) => repository.updateBooking(client, id, rest));
+      await withTransaction(async (client) => {
+        const updated = await repository.updateBooking(client, id, rest);
+        if (updated) await financeService.syncBookingFinance(client, updated);
+      });
     }
     return action ? changeStatus(id, action) : getBooking(id);
   }
 
-  const updated = await withTransaction(
-    (client) => repository.updateBooking(client, id, fields),
-  );
+  const updated = await withTransaction(async (client) => {
+    const row = await repository.updateBooking(client, id, fields);
+    if (row) await financeService.syncBookingFinance(client, row);
+    return row;
+  });
   if (!updated) throw notFound('Booking not found.');
   return getBooking(id);
 }
 
 async function deleteBooking(id) {
-  if (!(await repository.deleteBooking(id))) throw notFound('Booking not found.');
+  await withTransaction(async (client) => {
+    const booking = await repository.lockBooking(client, id);
+    if (!booking) throw notFound('Booking not found.');
+    await financeService.handleBookingDeleted(client, booking);
+    if (!(await repository.deleteBooking(id, client))) {
+      throw notFound('Booking not found.');
+    }
+  });
   return { ok: true, id: String(id) };
 }
 
