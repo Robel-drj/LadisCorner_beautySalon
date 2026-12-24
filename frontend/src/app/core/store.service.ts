@@ -437,7 +437,10 @@ export class StoreService {
     return {...x,id:String(x.id),category:(x.category==='Bridal'?'Bridal & Packages':x.category),price:Number(x.price),durationMin:Number(x.durationMin),imageUrl:this.photo(x.imageUrl),popular:x.popular??false};
   }
   private normWorker(x:any):Worker{
-    return {...x,id:String(x.id),branchId:x.branchId!=null&&x.branchId!==''?String(x.branchId):undefined,branchName:x.branchName?String(x.branchName):undefined,specialties:(x.specialties??[]).map((c:string)=>c==='Bridal'?'Bridal & Packages':c),rating:Number(x.rating??0),ratingAverage:Number(x.ratingAverage??0),ratingCount:Number(x.ratingCount??0),imageUrl:this.photo(x.imageUrl),days:x.days??[],startTime:x.startTime??'09:00',endTime:x.endTime??'20:00'};
+    // Workers have no saved days/hours in the DB: keep them undefined
+    // (meaning every salon open day / salon hours), never [] or a
+    // hardcoded 09:00-20:00, which disabled real booking times.
+    return {...x,id:String(x.id),branchId:x.branchId!=null&&x.branchId!==''?String(x.branchId):undefined,branchName:x.branchName?String(x.branchName):undefined,specialties:(x.specialties??[]).map((c:string)=>c==='Bridal'?'Bridal & Packages':c),serviceIds:(x.serviceIds??[]).map((id:any)=>String(id)),rating:Number(x.rating??0),ratingAverage:Number(x.ratingAverage??0),ratingCount:Number(x.ratingCount??0),imageUrl:this.photo(x.imageUrl),days:Array.isArray(x.days)&&x.days.length?x.days:undefined,startTime:x.startTime||undefined,endTime:x.endTime||undefined};
   }
   private normGallery(x:any):GalleryItem{
     return {...x,id:String(x.id),category:(x.category==='Bridal'?'Bridal & Packages':x.category),imageUrl:this.photo(x.imageUrl),caption:x.caption??x.title};

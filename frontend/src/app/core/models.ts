@@ -2,7 +2,7 @@ export type Category = 'Hair' | 'Makeup' | 'Nails' | 'Bridal & Packages';
 export const CATEGORIES: Category[] = ['Hair', 'Makeup', 'Nails', 'Bridal & Packages'];
 export interface Service { id:string; name:string; category:Category; description:string; price:number; durationMin:number; imageUrl:string; active:boolean; popular?:boolean; }
 export interface Branch { id:string; name:string; location:string; phone:string; hours:string; mapUrl:string; mapQuery:string; isActive:boolean; sortOrder:number; }
-export interface Worker { id:string; branchId?:string; branchName?:string; name:string; role:string; specialties:Category[]; bio:string; rating:number; ratingAverage?:number; ratingCount?:number; imageUrl:string; active:boolean; days?:number[]; startTime?:string; endTime?:string; }
+export interface Worker { id:string; branchId?:string; branchName?:string; name:string; role:string; specialties:Category[]; serviceIds?:string[]; bio:string; rating:number; ratingAverage?:number; ratingCount?:number; imageUrl:string; active:boolean; days?:number[]; startTime?:string; endTime?:string; }
 export interface WorkerRating { id:string; bookingId:string; workerId:string; workerName:string; serviceName:string; customerName:string; displayName:string; stars:number; comment:string; hidden:boolean; bookingDate:string; bookingTime:string; bookingCode:string; createdAt:string; updatedAt:string; }
 export interface WorkerRanking { id:string; name:string; role:string; imageUrl:string; active:boolean; ratingAverage:number; ratingCount:number; totalRatings:number; }
 export interface WorkerRatingsOverview { ranking:WorkerRanking[]; totalRatings:number; visibleRatings:number; recent:WorkerRating[]; }

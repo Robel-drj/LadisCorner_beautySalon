@@ -1,0 +1,64 @@
+// Regression tests for the live "all package times disabled" bug.
+// Run: npm test   (node --test, Node >= 22 strips the TS types)
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { canWorkerDoService, workerAvailableForSlot }
+  from '../src/app/features/booking/booking-logic.ts';
+
+// Live data shape 2026-12-24: salon 08:00-20:00, Bride full package
+// 240 min, Branch 1 workers linked to the package by serviceIds and
+// with NO days/startTime/endTime fields at all.
+const bridePackage = { id: '31', category: 'Bridal & Packages' };
+const meron = { specialties: ['Hair'], serviceIds: ['31', '32'] };
+
+test('worker linked by serviceIds can do the package even if specialties differ', () => {
+  assert.equal(canWorkerDoService(meron, bridePackage), true);
+});
+
+test('specialties decide when the worker is not linked to the service', () => {
+  assert.equal(canWorkerDoService(
+    { specialties: ['Bridal & Packages'], serviceIds: [] }, bridePackage), true);
+  assert.equal(canWorkerDoService(
+    { specialties: ['Nails'], serviceIds: ['9'] }, bridePackage), false);
+});
+
+test('worker with no links and no specialties can do everything', () => {
+  assert.equal(canWorkerDoService({ specialties: [], serviceIds: [] }, bridePackage), true);
+  assert.equal(canWorkerDoService({}, bridePackage), true);
+});
+
+test('missing/empty days means every salon open day (the all-disabled bug)', () => {
+  for (const days of [undefined, null, []]) {
+    assert.equal(workerAvailableForSlot({ days },
+      { day: 5, time: '08:00', durationMin: 240, salonOpen: '08:00', salonClose: '20:00' }), true);
+  }
+});
+
+test('missing worker hours follow salon hours, so 08:00 start works when salon opens 08:00', () => {
+  assert.equal(workerAvailableForSlot({},
+    { day: 5, time: '08:00', durationMin: 240, salonOpen: '08:00', salonClose: '20:00' }), true);
+  // 240-min package starting 17:00 would finish 21:00, after closing.
+  assert.equal(workerAvailableForSlot({},
+    { day: 5, time: '17:00', durationMin: 240, salonOpen: '08:00', salonClose: '20:00' }), false);
+  // Last Bride package start is 16:00.
+  assert.equal(workerAvailableForSlot({},
+    { day: 5, time: '16:00', durationMin: 240, salonOpen: '08:00', salonClose: '20:00' }), true);
+});
+
+test('Sunday salon hours 10:00-18:00 are respected', () => {
+  const sunday = { day: 0, durationMin: 240, salonOpen: '10:00', salonClose: '18:00' };
+  assert.equal(workerAvailableForSlot({}, { ...sunday, time: '08:00' }), false);
+  assert.equal(workerAvailableForSlot({}, { ...sunday, time: '10:00' }), true);
+  assert.equal(workerAvailableForSlot({}, { ...sunday, time: '14:00' }), true);
+  assert.equal(workerAvailableForSlot({}, { ...sunday, time: '15:00' }), false);
+});
+
+test('explicit worker days/hours still win over salon defaults', () => {
+  const w = { days: [1, 2, 3], startTime: '09:00', endTime: '17:00' };
+  assert.equal(workerAvailableForSlot(w,
+    { day: 5, time: '10:00', durationMin: 60, salonOpen: '08:00', salonClose: '20:00' }), false);
+  assert.equal(workerAvailableForSlot(w,
+    { day: 1, time: '08:00', durationMin: 60, salonOpen: '08:00', salonClose: '20:00' }), false);
+  assert.equal(workerAvailableForSlot(w,
+    { day: 1, time: '16:00', durationMin: 60, salonOpen: '08:00', salonClose: '20:00' }), true);
+});

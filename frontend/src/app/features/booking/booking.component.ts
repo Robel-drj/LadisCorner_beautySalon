@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { StoreService } from '../../core/store.service';
 import { Booking, CATEGORIES } from '../../core/models';
+import { canWorkerDoService, workerAvailableForSlot } from './booking-logic';
 import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, formatBothCalendars, formatBothTimes, formatEthiopian, formatEthiopianTime, formatEuropean, formatEuropeanTime, gregorianIsoToEthiopian } from '../../core/ethiopian-calendar';
 @Component({selector:'app-booking',standalone:true,imports:[FormsModule],template:`
 <section class="block wrap"><div class="card bookcard"><h2>{{store.content().bookingHeading}}</h2>
@@ -18,13 +19,14 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 </div>
 @if(store.activeBranches().length===0){<p class="muted">Booking is not available yet. Please check again soon.</p>}
 @else if(!branchId){<p class="muted">Choose a branch first — then you will see the workers at that branch.</p>}
-@else if(branchWorkers().length===0){<p class="error">No workers are listed at this branch yet.</p>}</div>
+@else if(branchWorkers().length===0){<p class="error">No workers are listed at this branch yet.</p>}
+@if(noCapableMessage()){<p class="error">{{noCapableMessage()}}</p>@if(branchWithCapable();as alt){<p><button type="button" class="btn ghost" (click)="chooseBranch(alt.id)">Book at {{alt.name}} instead</button></p>}}</div>
 <div><label>Your name</label><input name="name" [(ngModel)]="name" required placeholder="Your full name"></div>
 <div><label>Phone number</label><input name="phone" [(ngModel)]="phone" required inputmode="tel" placeholder="Phone number"></div>
-<div><label>Service</label><select name="service" [(ngModel)]="serviceId" (ngModelChange)="serviceId=$event;refreshAvailability()" required>
+<div><label>Service</label><select name="service" [(ngModel)]="serviceId" (ngModelChange)="onServiceChange($event)" required>
 @for(c of categories;track c){<optgroup [label]="c">@for(s of byCat(c);track s.id){<option [value]="s.id">{{s.name}} — {{s.price.toLocaleString()}} birr</option>}</optgroup>}</select></div>
 <div><label>Who do you want?</label><select name="worker" [(ngModel)]="workerId" [disabled]="!branchId" (ngModelChange)="workerId=$event;time='';refreshAvailability()"><option value="any">{{branchId?'First available at this branch':'Choose a branch first'}}</option>
-@for(w of branchWorkers();track w.id){<option [value]="w.id">{{w.name}} — {{w.role}} ({{days(w.days)}})</option>}</select></div>
+@for(w of capableWorkers();track w.id){<option [value]="w.id">{{w.name}} — {{w.role}}@if(w.days?.length){ ({{days(w.days)}})}</option>}</select></div>
 <div class="full"><label>Day — choose your calendar</label>
 <div class="caltoggle" role="group" aria-label="Choose calendar">
 <button type="button" class="chip" [class.on]="calendar==='ethiopian'" (click)="setCalendar('ethiopian')">Ethiopian calendar · የኢትዮጵያ ቀን መቁጠሪያ</button>
@@ -73,7 +75,7 @@ export class BookingComponent implements OnDestroy{
  availability=signal<{time:string;available:boolean}[]|null>(null);
  availabilityLoading=signal(false);
  private availabilitySeq=0;
- private prefill=()=>{const s=localStorage.getItem('book-service');const w=localStorage.getItem('book-worker');const br=localStorage.getItem('book-branch');if(s)this.serviceId=s;if(br)this.branchId=this.store.resolveBranchId(br);if(w){this.workerId=w;this.syncBranchFromWorker();}else if(br){this.workerId='any';}this.time='';this.refreshAvailability();};
+ private prefill=()=>{const s=localStorage.getItem('book-service');const w=localStorage.getItem('book-worker');const br=localStorage.getItem('book-branch');if(s)this.serviceId=s;if(br)this.branchId=this.store.resolveBranchId(br);if(w){this.workerId=w;this.syncBranchFromWorker();}else if(br){this.workerId='any';}this.time='';this.ensureWorkerValid();this.refreshAvailability();};
  constructor(public store:StoreService,route:ActivatedRoute){
   this.serviceId=route.snapshot.queryParamMap.get('service')??localStorage.getItem('book-service')??'';
   this.workerId=route.snapshot.queryParamMap.get('worker')??localStorage.getItem('book-worker')??'any';
@@ -83,7 +85,7 @@ export class BookingComponent implements OnDestroy{
   setTimeout(()=>{if(!this.serviceId)this.serviceId=this.store.services()[0]?.id??'';this.refreshAvailability();},0);
   // Branches/workers may arrive after this form opens (placeholders are
   // replaced by real records): keep the chosen branch/worker valid.
-  effect(()=>{const branches=this.store.activeBranches();const workers=this.store.workers();
+  effect(()=>{const branches=this.store.activeBranches();const workers=this.store.workers();const services=this.store.services();
    const later=()=>setTimeout(()=>this.refreshAvailability(),0);
    if(this.branchId&&!branches.some(b=>b.id===this.branchId)){
     const mapped=this.store.resolveBranchId(this.branchId);
@@ -98,6 +100,10 @@ export class BookingComponent implements OnDestroy{
      // Worker was pre-chosen (Book with X): follow her branch.
      this.branchId=w.branchId;this.time='';later();}
    }
+   // Saved/pre-chosen worker who cannot do the selected package at
+   // this branch: reset to First available once real data has loaded.
+   if(workers.length&&services.length&&this.branchId&&this.serviceId
+     &&this.ensureWorkerValid())later();
   });
  }
  ngOnDestroy(){window.removeEventListener('book-prefill',this.prefill);}
@@ -141,18 +147,50 @@ export class BookingComponent implements OnDestroy{
  price(b:Booking){return this.store.services().find(s=>s.id===b.serviceId)?.price.toLocaleString()??'';}
  private mins(t:string){const[h,m]=t.split(':').map(Number);return h*60+(m||0);}
  private service(){return this.store.services().find(s=>s.id===this.serviceId);}
- private capableWorkers(){
+ /** Workers at a branch who can do the selected service/package.
+  * Mirrors the backend: linked serviceIds first, specialties fallback. */
+ capableAtBranch(branchId:string){
   const svc=this.service();
-  return this.branchWorkers().filter(w=>!svc||!w.specialties?.length||w.specialties.includes(svc.category));
+  return this.store.workersForBranch(branchId).filter(w=>canWorkerDoService(w,svc));
  }
- /** Workers who could take this booking on the chosen day/time. */
+ capableWorkers(){return this.capableAtBranch(this.branchId);}
+ /** Another branch that does have a worker for this service, if any. */
+ branchWithCapable(){
+  if(!this.branchId||this.capableWorkers().length)return null;
+  return this.store.activeBranches().find(b=>b.id!==this.branchId&&this.capableAtBranch(b.id).length>0)??null;
+ }
+ noCapableMessage(){
+  if(!this.branchId||!this.serviceId||this.capableWorkers().length)return '';
+  const svc=this.service();
+  const branch=this.store.branchById(this.branchId);
+  const alt=this.branchWithCapable();
+  return `No worker for ${svc?.name??'this service'} at ${branch?.name??'this branch'} yet. `
+    +(alt?`Please choose ${alt.name}, or the owner must assign a worker to this branch in the dashboard.`
+         :'The owner must assign a worker for it in the dashboard.');
+ }
+ /** If the chosen worker cannot do the selected service at the
+  * selected branch, fall back to First available instead of leaving
+  * every time disabled. Returns true when it reset the worker. */
+ private ensureWorkerValid(){
+  if(this.workerId==='any')return false;
+  if(this.capableWorkers().some(w=>w.id===this.workerId))return false;
+  this.workerId='any';this.time='';
+  return true;
+ }
+ onServiceChange(id:string){
+  this.serviceId=id;this.time='';
+  this.ensureWorkerValid();
+  this.refreshAvailability();
+ }
+ /** Workers who could take this booking on the chosen day/time.
+  * Missing worker days/hours follow the salon hours for that day. */
  private workersFor(t:string){
   const day=new Date(`${this.date}T12:00:00Z`).getUTCDay();
   const dur=this.service()?.durationMin??60;
+  const {open,close}=this.store.hoursForDay(day);
   const pool=this.workerId==='any'?this.capableWorkers():this.capableWorkers().filter(w=>w.id===this.workerId);
-  return pool.filter(w=>(!w.days||w.days.includes(day))
-    &&this.mins(t)>=this.mins(w.startTime??'09:00')
-    &&this.mins(t)+dur<=this.mins(w.endTime??'20:00'));
+  return pool.filter(w=>workerAvailableForSlot(w,
+    {day,time:t,durationMin:dur,salonOpen:open,salonClose:close}));
  }
  displaySlots(){
   const api=this.availability();
@@ -184,6 +222,7 @@ export class BookingComponent implements OnDestroy{
  }
  noTimesMessage(){
   if(!this.branchId)return 'Choose your branch above first, then pick a time.';
+  if(this.noCapableMessage())return this.noCapableMessage();
   if(!this.date||!this.serviceId)return '';
   if(this.displaySlots().some(t=>!this.slotDisabled(t)))return '';
   const svc=this.service();
@@ -199,6 +238,9 @@ export class BookingComponent implements OnDestroy{
   const seq=++this.availabilitySeq;
   if(this.time&&this.slotDisabled(this.time))this.time='';
   if(!this.date||!this.serviceId){this.availability.set(null);return;}
+  // Drop the previous service/date answer while checking, so stale
+  // all-disabled slots never flash for the new selection.
+  this.availability.set(null);
   this.availabilityLoading.set(true);
   const slots=await this.store.getAvailability(this.date,this.workerId,this.serviceId,this.branchId);
   if(seq!==this.availabilitySeq)return;
