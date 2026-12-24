@@ -215,3 +215,21 @@ export function timeRangesOverlap(
 ): boolean {
   return mins(aStart) < mins(bEnd) && mins(bStart) < mins(aEnd);
 }
+
+/**
+ * Last start that still finishes by closing, rounded DOWN to the
+ * booking-step grid anchored at opening. Example: 08:00-20:00 salon,
+ * 2h45 selected, 30-min starts -> last start 17:00 (11:00 Ethiopian);
+ * Ethiopian 11:30 onwards would finish after 2:00 evening closing.
+ * Returns null when the selection cannot fit in the open hours at all.
+ */
+export function lastBookingStart(input: {
+  openTime: string; closeTime: string; durationMin: number;
+  slotMinutes?: number | null;
+}): string | null {
+  const step = bookingStepMinutes(input.slotMinutes);
+  const open = mins(input.openTime);
+  const latest = mins(input.closeTime) - Math.max(0, Number(input.durationMin) || 0);
+  if (latest < open) return null;
+  return timeText(open + Math.floor((latest - open) / step) * step);
+}

@@ -164,7 +164,7 @@ test('main service tie: higher price, then first selected; single unchanged', ()
 
 import {
   bookingStartTimes, bookingStepMinutes, bookingWindow,
-  isBookingSlotExpired, timeRangesOverlap,
+  isBookingSlotExpired, lastBookingStart, timeRangesOverlap,
 } from '../src/app/features/booking/booking-logic.ts';
 
 test('half-hour starts: legacy 60 capped at 30, smaller step respected', () => {
@@ -194,4 +194,24 @@ test('half-hour expiry: 5:00 until 5:30, 5:30 until 6:00 Ethiopian', () => {
   assert.equal(isBookingSlotExpired(date, '11:00', date, 11 * 60 + 30, 60), true);
   assert.equal(isBookingSlotExpired(date, '11:30', date, 11 * 60 + 59, 30), false);
   assert.equal(isBookingSlotExpired(date, '11:30', date, 12 * 60, 30), true);
+});
+
+test('last start before closing: 2h45 in 08:00-20:00 salon ends by 17:00 start', () => {
+  // 17:00 European = 11:00 Ethiopian; 11:30 Ethiopian would finish
+  // 2:15 evening, after 2:00 evening / 20:00 closing.
+  assert.equal(lastBookingStart({
+    openTime: '08:00', closeTime: '20:00', durationMin: 165, slotMinutes: 30,
+  }), '17:00');
+  // 90-min selection: last start 18:30 European = 12:30 Ethiopian,
+  // so Ethiopian 1:00 and 1:30 evening starts are disabled.
+  assert.equal(lastBookingStart({
+    openTime: '08:00', closeTime: '20:00', durationMin: 90, slotMinutes: 30,
+  }), '18:30');
+  // Exact fit and too-long selection.
+  assert.equal(lastBookingStart({
+    openTime: '10:00', closeTime: '18:00', durationMin: 480, slotMinutes: 30,
+  }), '10:00');
+  assert.equal(lastBookingStart({
+    openTime: '10:00', closeTime: '18:00', durationMin: 510, slotMinutes: 30,
+  }), null);
 });

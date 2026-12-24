@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { StoreService } from '../../core/store.service';
 import { Booking, CATEGORIES, Category, Service } from '../../core/models';
-import { bookingStartTimes, bookingWindow, eligibleWorkers, formatDuration, isBookingSlotExpired, selectedServiceTotals, workerAvailableForSlot } from './booking-logic';
+import { bookingStartTimes, bookingWindow, eligibleWorkers, formatDuration, isBookingSlotExpired, lastBookingStart, selectedServiceTotals, workerAvailableForSlot } from './booking-logic';
 import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, formatBothCalendars, formatBothTimes, formatEthiopian, formatEthiopianTime, formatEuropean, formatEuropeanTime, gregorianIsoToEthiopian } from '../../core/ethiopian-calendar';
 @Component({selector:'app-booking',standalone:true,imports:[FormsModule],template:`
 <section class="block wrap"><div class="card bookcard"><h2>{{store.content().bookingHeading}}</h2>
@@ -70,6 +70,7 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 <div class="full"><label>Time · {{bothDates(date)}} ({{calendar==='ethiopian'?'Ethiopian time · የኢትዮጵያ ሰዓት':'European time'}})</label><div class="slots">@for(t of displaySlots();track t){<button type="button" class="chip slotbtn" [class.on]="time===t" [disabled]="slotDisabled(t)" (click)="time=t" [attr.aria-label]="bothTimes(t)"><span class="slotmain">{{primaryTime(t)}}</span><span class="slotsub">{{secondaryTime(t)}}</span></button>}</div>
 @if(availabilityLoading()){<p class="muted">Checking available times…</p>}
 @else if(noTimesMessage()){<p class="error">{{noTimesMessage()}}</p>}
+@if(lateStartMessage()){<p class="muted">{{lateStartMessage()}}</p>}
 @if(time&&selectedWindow();as win){<div class="summary timesummary" aria-live="polite">
 <strong>Your booking time</strong><br>
 Start: <strong>{{bothTimes(win.time)}}</strong><br>
@@ -335,6 +336,22 @@ export class BookingComponent implements OnDestroy{
   const api=this.availability();
   if(api){const slot=api.find(s=>s.time===t);if(slot)return !slot.available;}
   return this.store.isSlotTaken(this.date,t,this.workerId,this.branchId,dur);
+ }
+ /** Explain disabled late starts: the combined services must finish
+  * before closing, so starts after the last fitting start are off. */
+ lateStartMessage(){
+  if(!this.branchId||!this.date||!this.selectedServiceIds().length)return '';
+  const day=new Date(`${this.date}T12:00:00Z`).getUTCDay();
+  const settings=this.store.settings();
+  if(settings.openDays?.length&&!settings.openDays.includes(day))return '';
+  const {open,close}=this.store.hoursForDay(day,settings);
+  const dur=this.totalDuration();
+  if(!dur)return '';
+  const hasLateStart=this.displaySlots().some(t=>this.mins(t)+dur>this.mins(close));
+  if(!hasLateStart)return '';
+  const last=lastBookingStart({openTime:open,closeTime:close,durationMin:dur,slotMinutes:this.store.bookingStep()});
+  if(!last)return `Selected services take ${this.durationLabel(dur)} and cannot finish before closing at ${this.bothTimes(close)}. Please choose fewer services or another day.`;
+  return `Late times are disabled because selected services take ${this.durationLabel(dur)} and must finish before closing at ${this.bothTimes(close)}. Last start is ${this.bothTimes(last)}.`;
  }
  noTimesMessage(){
   if(!this.branchId)return 'Choose your branch above first, then pick a time.';
