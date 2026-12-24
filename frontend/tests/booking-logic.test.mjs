@@ -160,3 +160,38 @@ test('main service tie: higher price, then first selected; single unchanged', ()
   assert.equal(single.fallback, false);
   assert.deepEqual(single.workers.map((w) => w.id), ['hair']);
 });
+
+
+import {
+  bookingStartTimes, bookingStepMinutes, bookingWindow,
+  isBookingSlotExpired, timeRangesOverlap,
+} from '../src/app/features/booking/booking-logic.ts';
+
+test('half-hour starts: legacy 60 capped at 30, smaller step respected', () => {
+  assert.equal(bookingStepMinutes(60), 30);
+  assert.equal(bookingStepMinutes(15), 15);
+  assert.deepEqual(bookingStartTimes('08:00', '10:00', 60),
+    ['08:00', '08:30', '09:00', '09:30']);
+});
+
+test('Ethiopian 5:30 + 2h45 finishes 8:15, next booking 8:30', () => {
+  // Stored European times: 11:30 start, 14:15 finish, 14:30 next.
+  assert.deepEqual(bookingWindow({
+    time: '11:30', durationMin: 165, slotMinutes: 60, openTime: '08:00',
+  }), {
+    time: '11:30', durationMin: 165, endTime: '14:15',
+    finishTime: '14:15', nextAvailableTime: '14:30', slotMinutes: 30,
+  });
+  // Existing 11:30-14:15 blocks overlapping starts; 14:30 is free.
+  assert.equal(timeRangesOverlap('14:00', '15:00', '11:30', '14:15'), true);
+  assert.equal(timeRangesOverlap('14:30', '15:30', '11:30', '14:15'), false);
+  assert.equal(timeRangesOverlap('10:30', '11:30', '11:30', '14:15'), false);
+});
+
+test('half-hour expiry: 5:00 until 5:30, 5:30 until 6:00 Ethiopian', () => {
+  const date = '2026-12-25';
+  assert.equal(isBookingSlotExpired(date, '11:00', date, 11 * 60 + 29, 60), false);
+  assert.equal(isBookingSlotExpired(date, '11:00', date, 11 * 60 + 30, 60), true);
+  assert.equal(isBookingSlotExpired(date, '11:30', date, 11 * 60 + 59, 30), false);
+  assert.equal(isBookingSlotExpired(date, '11:30', date, 12 * 60, 30), true);
+});

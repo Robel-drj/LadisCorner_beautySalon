@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { StoreService } from '../../../core/store.service';
 import { Booking, BookingStatus, Category, PaymentMethod, Service } from '../../../core/models';
-import { eligibleWorkers, formatDuration, selectedServiceTotals } from '../../booking/booking-logic';
+import { bookingWindow, eligibleWorkers, formatDuration, selectedServiceTotals } from '../../booking/booking-logic';
 import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-calendar';
 
 @Component({
@@ -39,7 +39,7 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
         <tbody>
           @for (b of filtered(); track b.id) {
             <tr>
-              <td><strong>{{ bothDates(b.date) }}</strong><br>{{ bothTimes(b.time) }}<br><span class="muted">{{ b.code }}</span></td>
+              <td><strong>{{ bothDates(b.date) }}</strong><br>{{ bothTimes(b.time) }}@if (bookingFinish(b)) { – {{ bothTimes(bookingFinish(b)) }} }@if (b.durationMin) {<br><span class="muted">{{ durationLabel(b.durationMin) }}</span>}@if (bookingNext(b)) {<br><small class="muted">Next booking: {{ bothTimes(bookingNext(b)) }}</small>}<br><span class="muted">{{ b.code }}</span></td>
               <td>{{ b.customerName }}<br><span class="muted">{{ b.phone }}</span>
                   @if (b.walkIn) { <br><span class="badge">walk-in</span> }</td>
               <td>{{ store.bookingServiceLabel(b) }}<br><span class="muted">{{ money(store.bookingTotalPrice(b)) }}@if(b.durationMin){ · {{ durationLabel(b.durationMin) }}}</span><br>
@@ -93,9 +93,10 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
                     <input type="date" [(ngModel)]="moveDate" style="max-width:170px">
                     <select [(ngModel)]="moveTime" style="max-width:130px">
                       @for (t of store.slots(); track t) {
-                        <option [value]="t" [disabled]="store.isSlotTaken(moveDate, t, b.workerId)">{{ bothTimes(t) }}</option>
+                        <option [value]="t" [disabled]="store.isSlotTaken(moveDate, t, b.workerId, b.branchId, b.durationMin || store.bookingStep(), b.id)">{{ bothTimes(t) }}</option>
                       }
                     </select>
+                    <span class="muted">Finish {{ bothTimes(moveWindow(b).finishTime) }} · next {{ bothTimes(moveWindow(b).nextAvailableTime) }}</span>
                     <button class="btn small" (click)="saveMove(b)">Save move</button>
                     <button class="btn small ghost" (click)="movingId.set('')">Close</button>
                   </div>
@@ -161,9 +162,17 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
         <label>Time</label>
         <select name="wt" [(ngModel)]="walk.time">
           @for (t of store.slots(); track t) {
-            <option [value]="t" [disabled]="store.isSlotTaken(walk.date, t, walk.workerId, walk.branchId)">{{ bothTimes(t) }}</option>
+            <option [value]="t" [disabled]="store.isSlotTaken(walk.date, t, walk.workerId, walk.branchId, walkTotalDuration() || store.bookingStep())">{{ bothTimes(t) }}</option>
           }
         </select>
+        @if (walk.time && walkTotalDuration()) {
+          <div class="summary" aria-live="polite">
+            Start: <strong>{{ bothTimes(walkWindow().time) }}</strong><br>
+            Total duration: <strong>{{ durationLabel(walkWindow().durationMin) }}</strong><br>
+            Finish: <strong>{{ bothTimes(walkWindow().finishTime) }}</strong><br>
+            Next booking can start at: <strong>{{ bothTimes(walkWindow().nextAvailableTime) }}</strong>
+          </div>
+        }
         <p style="margin-top:16px"><button class="btn" type="submit">Add walk-in booking</button></p>
       </form>
 
@@ -183,7 +192,7 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
         <label>Reason</label><input name="br" [(ngModel)]="blk.reason" placeholder="e.g. Lunch break">
         <p style="margin-top:16px"><button class="btn" type="submit">Block slot</button></p>
         @for (x of store.blocked(); track x.id) {
-          <p class="row"><span class="badge">{{ x.date }} {{ bothTimes(x.time) }}</span>
+          <p class="row"><span class="badge">{{ x.date }} {{ bothTimes(x.time) }}@if (x.endTime) { – {{ bothTimes(x.endTime) }} }</span>
             {{ store.workerName(x.workerId) }} — {{ x.reason }}
             <button type="button" class="btn small ghost" (click)="store.unblockSlot(x.id)">Unblock</button></p>
         }
@@ -269,6 +278,35 @@ export class BookingsAdminComponent {
   walkTotalPrice(): number { return selectedServiceTotals(this.walkSelectedServices()).totalPrice; }
   walkTotalDuration(): number { return selectedServiceTotals(this.walkSelectedServices()).durationMin; }
   durationLabel(min: number): string { return formatDuration(min); }
+  bookingFinish(b: Booking): string {
+    if (b.finishTime || b.endTime) return (b.finishTime || b.endTime)!;
+    return b.durationMin ? bookingWindow({
+      time: b.time, durationMin: b.durationMin,
+      slotMinutes: this.store.bookingStep(),
+    }).finishTime : '';
+  }
+  bookingNext(b: Booking): string {
+    if (b.nextAvailableTime) return b.nextAvailableTime;
+    return b.durationMin ? bookingWindow({
+      time: b.time, durationMin: b.durationMin,
+      slotMinutes: this.store.bookingStep(),
+    }).nextAvailableTime : '';
+  }
+  moveWindow(b: Booking) {
+    return bookingWindow({
+      time: this.moveTime || b.time,
+      durationMin: b.durationMin || this.store.bookingStep(),
+      slotMinutes: this.store.bookingStep(),
+      openTime: this.store.settings().openTime,
+    });
+  }
+  walkWindow() {
+    return bookingWindow({
+      time: this.walk.time, durationMin: this.walkTotalDuration(),
+      slotMinutes: this.store.bookingStep(),
+      openTime: this.store.settings().openTime,
+    });
+  }
   toggleWalkService(id: string, checked: boolean): void {
     this.walk.selectedIds = checked
       ? [...new Set([...this.walk.selectedIds, id])]

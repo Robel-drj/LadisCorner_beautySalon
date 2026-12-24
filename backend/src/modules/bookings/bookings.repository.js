@@ -2,7 +2,7 @@
 
 const { query } = require('../../config/db');
 const { insertRow, updateRowById } = require('../../shared/dbHelpers');
-const { normalizeDate, normalizeTime } = require('../../shared/time');
+const { normalizeDate, normalizeTime, bookingWindow } = require('../../shared/time');
 const { idToString } = require('../../shared/utils');
 const { HELD_STATUSES } = require('./bookings.constants');
 
@@ -89,8 +89,16 @@ function serialize(row) {
       main = item;
     }
   }
+  const finishTime = normalizeTime(row.endTime);
+  const window = row.time && finishTime ? bookingWindow({
+    time: normalizeTime(row.time),
+    durationMin: Number(row.durationMin || 0),
+    slotMinutes: 30,
+  }) : null;
   return {
     ...row,
+    finishTime,
+    nextAvailableTime: window ? window.nextAvailableTime : finishTime,
     mainServiceId: main ? main.serviceId : idToString(row.serviceId),
     mainServiceName: main ? main.name : (row.serviceName || null),
     mainServiceDurationMin: main ? main.durationMin : null,
@@ -294,20 +302,8 @@ const BLOCKED_COLUMNS = `
 
 function serializeBlocked(row) {
   if (!row) return null;
-  // Main service = longest selected item (tie: higher price, then
-  // first selected). The booking worker is that service's main worker.
-  let main = null;
-  for (const item of services) {
-    if (!main || item.durationMin > main.durationMin
-      || (item.durationMin === main.durationMin && item.price > main.price)) {
-      main = item;
-    }
-  }
   return {
     ...row,
-    mainServiceId: main ? main.serviceId : idToString(row.serviceId),
-    mainServiceName: main ? main.name : (row.serviceName || null),
-    mainServiceDurationMin: main ? main.durationMin : null,
     id: idToString(row.id),
     workerId: row.workerId === null ? 'any' : idToString(row.workerId),
     date: normalizeDate(row.date),

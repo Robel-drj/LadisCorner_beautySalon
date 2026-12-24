@@ -77,8 +77,11 @@ test('cancel schema requires code and phone', () => {
 test('settings and theme schemas validate hours and colours', () => {
   assert.equal(settingsSchema.safeParse({
     name: 'Ladies Corner Beauty Salon', openTime: '09:00', closeTime: '20:00',
-    slotMinutes: 60, openDays: [0, 1, 2, 3, 4, 5, 6],
+    slotMinutes: 30, openDays: [0, 1, 2, 3, 4, 5, 6],
   }).success, true);
+  // Booking starts are at most every 30 minutes now.
+  assert.equal(settingsSchema.safeParse({ slotMinutes: 60 }).success, false);
+  assert.equal(settingsSchema.safeParse({ slotMinutes: 15 }).success, true);
   assert.equal(settingsSchema.safeParse({
     openTime: '20:00', closeTime: '09:00',
   }).success, false);

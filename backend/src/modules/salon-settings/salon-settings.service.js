@@ -1,6 +1,6 @@
 'use strict';
 
-const { normalizeTime } = require('../../shared/time');
+const { normalizeTime, bookingStepMinutes } = require('../../shared/time');
 const { DEFAULT_SETTINGS, DEFAULT_THEME, DEFAULT_CONTENT } = require('./salon-settings.defaults');
 const repository = require('./salon-settings.repository');
 
@@ -25,6 +25,8 @@ function serialize(row) {
     id: String(row.id),
     openTime: normalizeTime(row.openTime),
     closeTime: normalizeTime(row.closeTime),
+    // Booking starts are every 30 minutes; a smaller owner step is kept.
+    slotMinutes: bookingStepMinutes(row.slotMinutes),
     theme: { ...DEFAULT_THEME, ...(row.theme || {}) },
     content: mergeContent(row.content),
   };
@@ -37,6 +39,9 @@ async function getSettings() {
 async function updateSettings(data) {
   const { theme, content, ...settings } = data;
   const payload = { ...settings };
+  if (payload.slotMinutes !== undefined) {
+    payload.slotMinutes = bookingStepMinutes(payload.slotMinutes);
+  }
   if (theme !== undefined || content !== undefined) {
     const current = await getSettings();
     if (theme !== undefined) payload.theme = { ...current.theme, ...theme };

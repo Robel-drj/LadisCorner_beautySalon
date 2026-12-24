@@ -104,7 +104,7 @@ const settingsSchema = z.object({
   currency: z.string().trim().min(1).max(10),
   openTime: timeString,
   closeTime: timeString,
-  slotMinutes: z.coerce.number().int().min(5).max(480),
+  slotMinutes: z.coerce.number().int().min(5).max(30),
   openDays: z.array(z.coerce.number().int().min(0).max(6)).max(7),
   theme: themeSchema.optional(),
   content: contentSchema.optional(),

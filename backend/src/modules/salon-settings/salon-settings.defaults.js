@@ -28,7 +28,7 @@ const DEFAULT_SETTINGS = {
   currency: 'ETB',
   openTime: '09:00',
   closeTime: '20:00',
-  slotMinutes: 60,
+  slotMinutes: 30,
   openDays: [0, 1, 2, 3, 4, 5, 6],
   theme: DEFAULT_THEME,
   content: {},

@@ -27,8 +27,9 @@ import { PictureEditorComponent } from '../../../shared/picture-editor.component
         <div><label>Closing time (Mon–Sat)</label><input type="time" name="ct" [(ngModel)]="form.closeTime" required></div>
         <div><label>Sunday opening time</label><input type="time" name="sot" [(ngModel)]="sundayOpen" required></div>
         <div><label>Sunday closing time</label><input type="time" name="sct" [(ngModel)]="sundayClose" required></div>
-        <div><label>Booking slot length (minutes)</label>
-          <input type="number" name="sm" min="15" step="15" [(ngModel)]="form.slotMinutes"></div>
+        <div><label>Booking start every (minutes, max 30)</label>
+          <input type="number" name="sm" min="15" max="30" step="15" [(ngModel)]="form.slotMinutes">
+          <p class="muted">30 means customers can start at 5:00, 5:30, 6:00…</p></div>
       </div>
       <label>Open days</label>
       <div class="row">

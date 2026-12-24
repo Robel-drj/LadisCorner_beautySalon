@@ -10,7 +10,7 @@ export interface GalleryItem { id:string; title:string; category:Category; image
 export interface Review { id:string; name:string; area?:string; service:string; rating:number; text:string; }
 export type BookingStatus='pending'|'confirmed'|'cancelled'|'finished'|'no-show'|'released';
 export interface BookingServiceItem { id:string; serviceId:string; name:string; category?:string; price:number; durationMin:number; }
-export interface Booking { id:string; code:string; serviceId:string; serviceIds?:string[]; services?:BookingServiceItem[]; serviceNames?:string; mainServiceId?:string; mainServiceName?:string; mainServiceDurationMin?:number|null; durationMin?:number; workerId:string; serviceName?:string; workerName?:string; branchId?:string; branchName?:string; date:string; time:string; customerName:string; phone:string; status:BookingStatus; notes?:string; walkIn?:boolean; totalPrice?:number|null; financeEntryId?:string|null; paymentStatus?:FinanceStatus|null; paymentTotal?:number|null; amountPaid?:number|null; balanceDue?:number|null; refundDue?:number|null; }
+export interface Booking { id:string; code:string; serviceId:string; serviceIds?:string[]; services?:BookingServiceItem[]; serviceNames?:string; mainServiceId?:string; mainServiceName?:string; mainServiceDurationMin?:number|null; durationMin?:number; endTime?:string; finishTime?:string; nextAvailableTime?:string; workerId:string; serviceName?:string; workerName?:string; branchId?:string; branchName?:string; date:string; time:string; customerName:string; phone:string; status:BookingStatus; notes?:string; walkIn?:boolean; totalPrice?:number|null; financeEntryId?:string|null; paymentStatus?:FinanceStatus|null; paymentTotal?:number|null; amountPaid?:number|null; balanceDue?:number|null; refundDue?:number|null; }
 export type FinanceEntryType='income'|'expense';
 export type FinanceStatus='expected'|'partial'|'paid'|'void'|'refund_due'|'refunded';
 export type PaymentMethod='Cash'|'Telebirr'|'Bank transfer'|'Card'|'Other';
@@ -21,7 +21,7 @@ export interface FinanceBudget { id:string; category:string; branchId?:string|nu
 export interface FinanceBreakdown { key:string; label:string; expected:number; received:number; outstanding:number; expenses:number; count:number; }
 export interface FinanceOverview { summary:{expectedIncome:number;receivedIncome:number;outstandingBalance:number;refundDue:number;expenses:number;netProfit:number;projectedNet:number;incomeCount:number;expenseCount:number}; groupBy:'day'|'week'|'month'; chart:{label:string;expectedIncome:number;receivedIncome:number;expenses:number;net:number}[]; categories:FinanceBreakdown[]; services:FinanceBreakdown[]; workers:FinanceBreakdown[]; branches:FinanceBreakdown[]; dailyClosing:{method:PaymentMethod;incomeReceived:number;refunds:number;expensesPaid:number;net:number}[]; entries:FinanceEntry[]; payments:FinancePayment[]; bookingPayments:FinanceEntry[]; recurring:FinanceRecurring[]; budgets:FinanceBudget[]; categoryOptions:{income:string[];expense:string[]}; paymentMethods:PaymentMethod[]; }
 
-export interface BlockedSlot { id:string; date:string; time:string; workerId:string; reason:string; }
+export interface BlockedSlot { id:string; date:string; time:string; endTime?:string; workerId:string; reason:string; }
 export interface WebsiteContent {
   topStripText:string; headerBrand:string; headerSubtitle:string;
   navServices:string; navGallery:string; navPrices:string; navTeam:string; navReviews:string; navVisit:string;

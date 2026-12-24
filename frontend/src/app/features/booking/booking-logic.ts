@@ -144,3 +144,74 @@ export function formatDuration(durationMin: number): string {
   if (!minutes) return hours === 1 ? '1 hour' : `${hours} hours`;
   return `${hours}h ${minutes}m`;
 }
+
+
+/** Booking starts are every 30 minutes; a smaller owner step is kept,
+ * a larger legacy setting (60) is capped at 30. Mirrors backend. */
+export function bookingStepMinutes(slotMinutes?: number | null): number {
+  const value = Number(slotMinutes);
+  if (!Number.isFinite(value) || value <= 0) return 30;
+  return Math.max(5, Math.min(30, Math.round(value)));
+}
+
+function timeText(minutes: number): string {
+  const clamped = Math.max(0, Math.min(minutes, 24 * 60 - 1));
+  return `${String(Math.floor(clamped / 60)).padStart(2, '0')}:`
+    + String(clamped % 60).padStart(2, '0');
+}
+
+export interface BookingWindow {
+  time: string; durationMin: number; endTime: string; finishTime: string;
+  nextAvailableTime: string; slotMinutes: number;
+}
+
+/**
+ * Exact finish and next bookable start. Example: Ethiopian 5:30
+ * (stored 11:30) + 2h45 finishes Ethiopian 8:15 (14:15); the next
+ * booking for that worker can start Ethiopian 8:30 (14:30).
+ */
+export function bookingWindow(input: {
+  time: string; durationMin: number; slotMinutes?: number | null;
+  openTime?: string;
+}): BookingWindow {
+  const step = bookingStepMinutes(input.slotMinutes);
+  const start = mins(input.time);
+  const duration = Math.max(0, Number(input.durationMin) || 0);
+  const finish = start + duration;
+  const anchor = input.openTime ? mins(input.openTime) : 0;
+  const next = anchor + Math.ceil((finish - anchor) / step) * step;
+  return {
+    time: timeText(start), durationMin: duration,
+    endTime: timeText(finish), finishTime: timeText(finish),
+    nextAvailableTime: timeText(next), slotMinutes: step,
+  };
+}
+
+/** Start times on the booking-step grid anchored at opening time. */
+export function bookingStartTimes(
+  openTime: string, closeTime: string, slotMinutes?: number | null,
+): string[] {
+  const step = bookingStepMinutes(slotMinutes);
+  const out: string[] = [];
+  for (let t = mins(openTime); t < mins(closeTime); t += step) {
+    out.push(timeText(t));
+  }
+  return out;
+}
+
+/** Same-day expiry: 5:00 open until 5:30, 5:30 open until 6:00. */
+export function isBookingSlotExpired(
+  date: string, time: string, today: string, nowMinutes: number,
+  slotMinutes?: number | null,
+): boolean {
+  if (date < today) return true;
+  if (date > today) return false;
+  return mins(time) + bookingStepMinutes(slotMinutes) <= nowMinutes;
+}
+
+/** [start, finish) overlap; touching edges are free. */
+export function timeRangesOverlap(
+  aStart: string, aEnd: string, bStart: string, bEnd: string,
+): boolean {
+  return mins(aStart) < mins(bEnd) && mins(bStart) < mins(aEnd);
+}

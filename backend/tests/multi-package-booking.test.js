@@ -135,3 +135,12 @@ test('Albaso + Everyday makeup falls back to longest-service main worker', () =>
   assert.equal(noneForMain.fallback, true);
   assert.deepEqual(noneForMain.workers, []);
 });
+
+
+test('half-hour start 11:30 (Ethiopian 5:30) is accepted', () => {
+  const parsed = createBookingSchema.parse({
+    ...base, time: '11:30', serviceIds: [1, 7],
+  });
+  assert.equal(parsed.time, '11:30');
+  assert.deepEqual(parsed.serviceIds, [1, 7]);
+});

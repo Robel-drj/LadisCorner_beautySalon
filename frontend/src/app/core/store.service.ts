@@ -9,6 +9,7 @@ import {
 import { DEFAULT_CONTENT, mergeContent } from './website-content';
 import { formatEthiopianTime, formatEuropeanTime } from './ethiopian-calendar';
 import { WebsiteContent } from './models';
+import { bookingStepMinutes, bookingWindow, timeRangesOverlap } from '../features/booking/booking-logic';
 
 /**
  * Single source of truth (signals), populated only from the API.
@@ -31,7 +32,7 @@ import { WebsiteContent } from './models';
  */
 const EMPTY_SETTINGS: SalonSettings = {
   name: 'Hilina Beauty Salon and Spa', tagline: '', phone: '', telegram: '',
-  address: '', openTime: '09:00', closeTime: '20:00', slotMinutes: 60,
+  address: '', openTime: '09:00', closeTime: '20:00', slotMinutes: 30,
   openDays: [0, 1, 2, 3, 4, 5, 6], heroImageUrl: '', content: DEFAULT_CONTENT,
 };
 
@@ -174,6 +175,7 @@ export class StoreService {
   }
   private normalizeSettings(v: any): SalonSettings {
     return this.syncHours({ ...EMPTY_SETTINGS, ...v,
+      slotMinutes: bookingStepMinutes(v?.slotMinutes),
       openDays: Array.isArray(v?.openDays) ? v.openDays : EMPTY_SETTINGS.openDays,
       content: mergeContent(v?.content) });
   }
@@ -321,13 +323,22 @@ export class StoreService {
       ? b.serviceIds.map((id: any) => String(id))
       : (services?.length ? services.map((item: any) => item.serviceId)
         : (b.serviceId ? [String(b.serviceId)] : []));
+    const durationMin = b.durationMin == null
+      ? (services?.reduce((sum: number, item: any) => sum + item.durationMin, 0) || undefined)
+      : Number(b.durationMin);
+    const startTime = String(b.time ?? '').slice(0, 5);
+    const computed = startTime && durationMin
+      ? bookingWindow({ time: startTime, durationMin, slotMinutes: 30 }) : null;
+    const finishTime = String(b.finishTime ?? b.endTime ?? computed?.finishTime ?? '').slice(0, 5) || undefined;
     return {
       ...b,
+      endTime: finishTime, finishTime,
+      nextAvailableTime: String(b.nextAvailableTime ?? computed?.nextAvailableTime ?? '').slice(0, 5) || undefined,
       id: String(b.id ?? ''), code: String(b.code ?? ''),
       serviceId: String(b.serviceId ?? serviceIds[0] ?? ''),
       serviceIds, services,
       serviceNames: b.serviceNames || b.serviceName || services?.map((i: any) => i.name).join(' + '),
-      durationMin: b.durationMin == null ? undefined : Number(b.durationMin),
+      durationMin,
       totalPrice: b.totalPrice == null ? b.totalPrice : Number(b.totalPrice),
       workerId: String(b.workerId ?? 'any'),
       branchId: b.branchId != null && b.branchId !== '' ? String(b.branchId) : undefined,
@@ -435,6 +446,7 @@ export class StoreService {
       this.blocked.set(blockedRes.value.map((x: any) => ({
         ...x, id: String(x.id), workerId: String(x.workerId ?? 'any'),
         date: String(x.date ?? '').slice(0, 10), time: String(x.time ?? '').slice(0, 5),
+        endTime: x.endTime ? String(x.endTime).slice(0, 5) : undefined,
         reason: String(x.reason ?? ''),
       })));
       ok = true;
@@ -589,14 +601,18 @@ export class StoreService {
     return id === 'any' ? 'Any available' : this.workers().find((w) => w.id === id)?.name ?? 'Stylist';
   }
 
-  /** Hourly start times spanning the saved weekday/Sunday hours. */
+  /** Booking start step: every 30 minutes, or the owner's smaller step. */
+  bookingStep(): number { return bookingStepMinutes(this.settings().slotMinutes); }
+
+  /** Half-hour start times spanning the saved weekday/Sunday hours. */
   slots(): string[] {
     const weekday = this.weekdayHours(); const sunday = this.sundayHours();
     const toMins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
     const start = Math.min(toMins(weekday.open), toMins(sunday.open));
     const end = Math.max(toMins(weekday.close), toMins(sunday.close));
+    const step = this.bookingStep();
     const out: string[] = [];
-    for (let m = start; m < end; m += 60) {
+    for (let m = start; m < end; m += step) {
       out.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
     }
     return out.length ? out : ['09:00'];
@@ -610,7 +626,7 @@ export class StoreService {
    */
   async getAvailability(date: string, workerId: string,
       serviceId: string | string[], branchId?: string):
-      Promise<{ time: string; available: boolean }[] | null> {
+      Promise<{ time: string; endTime?: string; finishTime?: string; nextAvailableTime?: string; available: boolean }[] | null> {
     const serviceIds = (Array.isArray(serviceId) ? serviceId : [serviceId])
       .filter((id) => /^\d+$/.test(String(id))).map(String);
     if (!serviceIds.length) return null;
@@ -624,20 +640,47 @@ export class StoreService {
       if (!res || !Array.isArray(res.slots)) return null;
       this.apiOnline.set(true);
       return res.slots.map((s: any) => ({
-        time: String(s.time).slice(0, 5), available: s.available === true,
+        time: String(s.time).slice(0, 5),
+        endTime: s.endTime ? String(s.endTime).slice(0, 5) : undefined,
+        finishTime: s.finishTime ? String(s.finishTime).slice(0, 5) : undefined,
+        nextAvailableTime: s.nextAvailableTime
+          ? String(s.nextAvailableTime).slice(0, 5) : undefined,
+        available: s.available === true,
       }));
     } catch { return null; }
   }
 
-  /** A slot is taken if a live booking or a blocked slot covers it (for that worker, or any). */
-  isSlotTaken(date: string, time: string, workerId: string, branchId?: string): boolean {
+  /**
+   * Exact range conflict for local fallback/owner selects: a booking
+   * 5:30-8:15 blocks overlapping starts, while 8:30 is free. Touching
+   * edges do not overlap.
+   */
+  isSlotTaken(date: string, time: string, workerId: string, branchId?: string,
+      durationMin = this.bookingStep(), excludeBookingId?: string): boolean {
     const live: BookingStatus[] = ['pending', 'confirmed', 'finished'];
-    const booked = this.bookings().some((b) =>
-      b.date === date && b.time === time && live.includes(b.status) &&
-      (!branchId || !b.branchId || b.branchId === branchId) &&
-      (workerId === 'any' ? false : b.workerId === workerId || b.workerId === 'any'));
-    const blocked = this.blocked().some((b) =>
-      b.date === date && b.time === time && (b.workerId === 'any' || workerId === 'any' || b.workerId === workerId));
+    const end = bookingWindow({
+      time, durationMin: Math.max(1, durationMin || this.bookingStep()),
+      slotMinutes: this.bookingStep(),
+    }).finishTime;
+    const booked = this.bookings().some((b) => {
+      if (b.date !== date || !live.includes(b.status) || b.id === excludeBookingId) return false;
+      if (branchId && b.branchId && b.branchId !== branchId) return false;
+      if (workerId !== 'any' && b.workerId !== workerId && b.workerId !== 'any') return false;
+      if (workerId === 'any') return false; // backend decides if another worker is free
+      const bEnd = b.finishTime || b.endTime || bookingWindow({
+        time: b.time, durationMin: b.durationMin || this.bookingStep(),
+        slotMinutes: this.bookingStep(),
+      }).finishTime;
+      return timeRangesOverlap(time, end, b.time, bEnd);
+    });
+    const blocked = this.blocked().some((b) => {
+      if (b.date !== date) return false;
+      if (!(b.workerId === 'any' || workerId === 'any' || b.workerId === workerId)) return false;
+      const bEnd = b.endTime || bookingWindow({
+        time: b.time, durationMin: this.bookingStep(), slotMinutes: this.bookingStep(),
+      }).finishTime;
+      return timeRangesOverlap(time, end, b.time, bEnd);
+    });
     return booked || blocked;
   }
 
@@ -729,7 +772,8 @@ export class StoreService {
   }
   addWalkIn(input: Omit<Booking, 'id' | 'code' | 'status'>): void {
     const branchName = input.branchName || this.branchName(input.branchId) || undefined;
-    const booking: Booking = { ...input, branchName, id: `b${Date.now()}`, code: `WALK-${Math.floor(1000 + Math.random() * 9000)}`, status: 'confirmed', walkIn: true };
+    const win = bookingWindow({ time: input.time, durationMin: input.durationMin || this.bookingStep(), slotMinutes: this.bookingStep() });
+    const booking: Booking = { ...input, branchName, endTime: win.finishTime, finishTime: win.finishTime, nextAvailableTime: win.nextAvailableTime, id: `b${Date.now()}`, code: `WALK-${Math.floor(1000 + Math.random() * 9000)}`, status: 'confirmed', walkIn: true };
     this.bookings.update((b) => [...b, booking]);
     const { branchName: _localOnly, ...rest } = booking;
     const payload = /^\d+$/.test(String(rest.branchId ?? '')) ? rest
@@ -740,7 +784,11 @@ export class StoreService {
     });
   }
   blockSlot(input: Omit<BlockedSlot, 'id'>): void {
-    const slot = { ...input, id: `x${Date.now()}` };
+    const endTime = input.endTime || bookingWindow({
+      time: input.time, durationMin: this.bookingStep(),
+      slotMinutes: this.bookingStep(),
+    }).finishTime;
+    const slot = { ...input, endTime, id: `x${Date.now()}` };
     this.blocked.update((b) => [...b, slot]);
     this.send(this.http.post(`${this.api}/owner/blocked-slots`, slot));
   }

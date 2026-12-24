@@ -2,7 +2,7 @@
 
 const { badRequest } = require('../../shared/errors');
 const {
-  dayOfWeek, generateSlots, overlaps,
+  dayOfWeek, generateSlots, overlaps, bookingStepMinutes,
   todayInTimezone, nowMinutesInTimezone, isBookingSlotExpired, SALON_TIMEZONE,
 } = require('../../shared/time');
 const settingsService = require('../salon-settings/salon-settings.service');
@@ -25,7 +25,7 @@ function canWorkerDoService(worker, service) {
 /**
  * Slots for one date. A slot is available when at least one capable worker
  * has no overlapping held booking (pending/confirmed/finished) and no
- * overlapping blocked slot, and the slot's hour has not ended yet.
+ * overlapping blocked slot, and the start's 30-minute window has not ended.
  */
 const PACKAGE_CATEGORIES = ['Bridal & Packages', 'Bridal'];
 const isPackageService = (service) => PACKAGE_CATEGORIES.includes(service?.category);
@@ -111,11 +111,12 @@ function serviceTotals(services) {
 async function getAvailability({ date, workerId, serviceId, serviceIds, branchId }) {
   const requestedServiceIds = selectedServiceIds({ serviceId, serviceIds });
   const settings = await settingsService.getSettings();
+  const step = bookingStepMinutes(settings.slotMinutes);
   const base = {
     date,
     openTime: settings.openTime,
     closeTime: settings.closeTime,
-    slotMinutes: settings.slotMinutes,
+    slotMinutes: step,
     workerId: workerId === undefined ? 'any' : String(workerId),
     branchId: branchId === undefined ? null : String(branchId),
     serviceId: requestedServiceIds[0] ? String(requestedServiceIds[0]) : null,
@@ -127,13 +128,13 @@ async function getAvailability({ date, workerId, serviceId, serviceIds, branchId
   }
 
   if (!settings.openDays.includes(dayOfWeek(date))) {
-    return { ...base, open: false, durationMin: settings.slotMinutes, slots: [] };
+    return { ...base, open: false, durationMin: step, slots: [] };
   }
 
   const services = requestedServiceIds.length
     ? await resolveSelectedServices(requestedServiceIds) : [];
   const { durationMin: selectedDuration, totalPrice } = serviceTotals(services);
-  const durationMin = services.length ? selectedDuration : settings.slotMinutes;
+  const durationMin = services.length ? selectedDuration : step;
 
   let branchWorkers = await workersRepository.listWorkers();
   if (branchId !== undefined) {
@@ -163,10 +164,10 @@ async function getAvailability({ date, workerId, serviceId, serviceIds, branchId
   const slots = generateSlots({
     openTime: settings.openTime,
     closeTime: settings.closeTime,
-    slotMinutes: settings.slotMinutes,
+    slotMinutes: step,
     durationMin,
   }).map((slot) => {
-    const isPast = isBookingSlotExpired(date, slot.time, today, nowMinutes);
+    const isPast = isBookingSlotExpired(date, slot.time, today, nowMinutes, step);
     const availableWorkerIds = isPast ? [] : workers
       .filter((worker) => {
         const booked = bookings.some((booking) => String(booking.workerId) === String(worker.id)

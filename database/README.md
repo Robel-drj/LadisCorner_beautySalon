@@ -50,3 +50,4 @@ Notes:
   booking can never create duplicate income. `finance_payments` is the
   payment/refund ledger. No finance seed/demo rows are inserted.
 migrations/009_multi_package_booking.sql  booking_services snapshots for one-or-more services/packages per booking; backfills existing bookings
+migrations/010_half_hour_booking.sql      caps salon_settings.slot_minutes at 30 (keeps a smaller owner step) so booking starts are every 30 minutes

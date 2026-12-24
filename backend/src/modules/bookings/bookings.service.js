@@ -4,7 +4,7 @@ const { withTransaction } = require('../../config/db');
 const { badRequest, conflict, notFound } = require('../../shared/errors');
 const {
   addMinutes, dayOfWeek, timeToMinutes, todayInTimezone, nowMinutesInTimezone,
-  isBookingSlotExpired, SALON_TIMEZONE,
+  isBookingSlotExpired, SALON_TIMEZONE, bookingStepMinutes,
 } = require('../../shared/time');
 const { normalizePhone, generateBookingCode } = require('../../shared/utils');
 const settingsService = require('../salon-settings/salon-settings.service');
@@ -105,9 +105,12 @@ function assertPublicSchedule(settings, { date, time, endTime }) {
   }
   const today = todayInTimezone(SALON_TIMEZONE);
   if (date < today) throw badRequest('That date has already passed.');
-  // Grace period: a slot remains bookable through its whole hour in
-  // Africa/Addis_Ababa salon time and expires at slot + 60 minutes.
-  if (isBookingSlotExpired(date, time, today, nowMinutesInTimezone(SALON_TIMEZONE))) {
+  // A start remains bookable until the next 30-minute boundary in
+  // Africa/Addis_Ababa salon time (5:00 until 5:30, 5:30 until 6:00).
+  const step = bookingStepMinutes(settings.slotMinutes);
+  if (isBookingSlotExpired(
+    date, time, today, nowMinutesInTimezone(SALON_TIMEZONE), step,
+  )) {
     throw badRequest('That time has already passed today.');
   }
   if (timeToMinutes(time) < timeToMinutes(settings.openTime)
@@ -115,8 +118,8 @@ function assertPublicSchedule(settings, { date, time, endTime }) {
     throw badRequest(`Bookings run from ${settings.openTime} to ${settings.closeTime}.`);
   }
   const offset = timeToMinutes(time) - timeToMinutes(settings.openTime);
-  if (offset % settings.slotMinutes !== 0) {
-    throw badRequest(`Please pick a start time on a ${settings.slotMinutes}-minute slot from ${settings.openTime}.`);
+  if (offset % step !== 0) {
+    throw badRequest(`Please pick a start time every ${step} minutes from ${settings.openTime} (for example 5:00 or 5:30 Ethiopian time).`);
   }
 }
 
@@ -497,7 +500,7 @@ const listBlockedSlots = (filters) => repository.listBlockedSlots(filters);
 async function createBlockedSlot(input) {
   const settings = await settingsService.getSettings();
   const endTime = input.endTime
-    || addMinutes(input.time, input.durationMin || settings.slotMinutes);
+    || addMinutes(input.time, input.durationMin || bookingStepMinutes(settings.slotMinutes));
   if (timeToMinutes(endTime) <= timeToMinutes(input.time)) {
     throw badRequest('Blocked slot end time must be after its start time.');
   }

@@ -60,15 +60,56 @@ function overlaps(aStart, aEnd, bStart, bEnd) {
 }
 
 /**
+ * Effective booking-start step. Customers can start every 30 minutes
+ * (5:00, 5:30, 6:00 ...). An owner setting smaller than 30 (e.g. 15)
+ * is respected; a larger legacy setting (60) is capped at 30 so an
+ * existing database does not keep hourly-only starts.
+ */
+const MAX_BOOKING_STEP_MINUTES = 30;
+function bookingStepMinutes(slotMinutes) {
+  const value = Number(slotMinutes);
+  if (!Number.isFinite(value) || value <= 0) return MAX_BOOKING_STEP_MINUTES;
+  return Math.max(5, Math.min(MAX_BOOKING_STEP_MINUTES, Math.round(value)));
+}
+
+/**
+ * Finish + next-bookable-start for a booking. Finish is exact
+ * (start + total selected duration). The next booking for that worker
+ * can start at the first booking-step boundary at/after finish, on the
+ * grid anchored at opening time: Ethiopian 5:30 + 2h45 finishes 8:15,
+ * so the next start is 8:30.
+ */
+function bookingWindow({ time, durationMin, slotMinutes, openTime }) {
+  const step = bookingStepMinutes(slotMinutes);
+  const start = timeToMinutes(time);
+  const finish = start + Math.max(0, Number(durationMin) || 0);
+  const anchor = openTime ? timeToMinutes(openTime) : 0;
+  const offset = finish - anchor;
+  const next = anchor + Math.ceil(offset / step) * step;
+  return {
+    time: minutesToTime(start),
+    durationMin: Math.max(0, Number(durationMin) || 0),
+    endTime: minutesToTime(finish),
+    finishTime: minutesToTime(finish),
+    nextAvailableTime: minutesToTime(next),
+    slotMinutes: step,
+  };
+}
+
+/**
  * Generate bookable start times between open and close.
  * A slot is offered only if start + duration fits before closing.
+ * Each slot carries its exact finish and the next bookable start.
  */
 function generateSlots({ openTime, closeTime, slotMinutes, durationMin }) {
-  const step = Math.max(5, slotMinutes || 60);
+  const step = bookingStepMinutes(slotMinutes);
   const duration = Math.max(5, durationMin || step);
   const slots = [];
   for (let start = timeToMinutes(openTime); start + duration <= timeToMinutes(closeTime); start += step) {
-    slots.push({ time: minutesToTime(start), endTime: minutesToTime(start + duration) });
+    slots.push(bookingWindow({
+      time: minutesToTime(start), durationMin: duration,
+      slotMinutes: step, openTime,
+    }));
   }
   return slots;
 }
@@ -81,17 +122,18 @@ function todayInTimezone(timeZone, now = new Date()) {
 }
 
 /**
- * A same-day slot stays bookable through its whole hour.
- * It expires when salon time reaches slot + 60 minutes:
- * e.g. a 13:00 slot (7:00 Ethiopian) is open at 13:17, 13:45 and 13:59,
- * and expired at 14:00 (8:00 Ethiopian).
+ * A same-day start stays bookable until the next booking-step boundary
+ * in Africa/Addis_Ababa salon time. With the normal 30-minute step:
+ * Ethiopian 5:00 is open until 5:30, and 5:30 is open until 6:00.
+ * (This replaces the old whole-hour grace now that half-hour starts
+ * exist; a smaller owner step expires at that smaller boundary.)
  */
-const BOOKING_GRACE_MINUTES = 60;
+const BOOKING_GRACE_MINUTES = 30;
 
-function isBookingSlotExpired(date, time, today, nowMinutes) {
+function isBookingSlotExpired(date, time, today, nowMinutes, slotMinutes) {
   if (date < today) return true;
   if (date > today) return false;
-  return timeToMinutes(time) + BOOKING_GRACE_MINUTES <= nowMinutes;
+  return timeToMinutes(time) + bookingStepMinutes(slotMinutes) <= nowMinutes;
 }
 
 /** Current time as minutes after midnight in the salon timezone. */
@@ -106,6 +148,7 @@ function nowMinutesInTimezone(timeZone, now = new Date()) {
 
 module.exports = {
   isValidDate, isValidTime, normalizeDate, normalizeTime, timeToMinutes, minutesToTime,
-  addMinutes, dayOfWeek, overlaps, generateSlots, todayInTimezone, nowMinutesInTimezone,
+  addMinutes, dayOfWeek, overlaps, generateSlots, bookingStepMinutes, bookingWindow,
+  MAX_BOOKING_STEP_MINUTES, todayInTimezone, nowMinutesInTimezone,
   SALON_TIMEZONE, BOOKING_GRACE_MINUTES, isBookingSlotExpired,
 };

@@ -59,7 +59,7 @@ Public (no login):
 | GET | `/api/settings`, `/api/theme` | salon content / theme colours |
 | GET | `/api/services`, `/api/workers`, `/api/gallery`, `/api/reviews`, `/api/faqs`, `/api/branches` | active/published only; `?category=` on services/gallery; workers include `branchId` + `branchName` |
 | GET | `/api/services/:id`, `/api/workers/:id`, `/api/gallery/:id` | |
-| GET | `/api/availability?date=YYYY-MM-DD&workerId=&serviceId=&branchId=` | slots with `available` + `availableWorkerIds`; `workerId=any` allowed |
+| GET | `/api/availability?date=YYYY-MM-DD&workerId=&serviceId=&branchId=` | half-hour slots with `time`, `finishTime`/`endTime`, `nextAvailableTime`, `available` + `availableWorkerIds`; `workerId=any` allowed |
 | POST | `/api/bookings` | `{serviceId, workerId\|"any", branchId?, date, time, customerName, phone, email?, notes?} — `branchId` derived from the worker when omitted; must be active and match the worker's branch` → booking with `code`, status `pending` |
 | POST | `/api/bookings/cancel` | `{code, phone}` |
 | POST | `/api/bookings/lookup` | `{code, phone}` → booking |
@@ -93,7 +93,7 @@ with `{username, password}` or `{email, password}`; `GET /api/auth/me`):
 Field shapes match the frontend models, e.g. a service is
 `{id, name, category, description, price, durationMin, imageUrl, active}`,
 a branch is `{id, name, location, phone, hours, mapUrl, mapQuery, isActive, sortOrder}`,
-a booking is `{id, code, serviceId, workerId, branchId, branchName, date, time, endTime,
+a booking is `{id, code, serviceId, workerId, branchId, branchName, date, time, endTime, finishTime, nextAvailableTime, durationMin,
 customerName, phone, status, notes, walkIn, ...}` with status one of
 `pending, confirmed, finished, cancelled, no-show, released`.
 `imageUrl` fields accept a full `https://` URL, an uploaded
@@ -121,8 +121,15 @@ overlap (a 150-minute service blocks later starts) plus blocked slots,
 and a partial unique index on `(worker_id, booking_date, start_time)`
 for held statuses is the database backstop. Conflicts return
 `409 {error:{code:"CONFLICT"|"BOOKING_CONFLICT"}}`. Public bookings must
-fall on open days, inside opening hours, on a `slotMinutes` boundary, and
-not in the past (salon timezone `SALON_TIMEZONE`). Owner bookings skip
+fall on open days, inside opening hours, on the booking-step boundary
+(every 30 minutes; a smaller owner `slotMinutes` is respected and a
+larger legacy value is capped at 30 by migration 010), finish by
+closing, and not past the next half-hour boundary today (salon
+timezone `SALON_TIMEZONE`: Ethiopian 5:00 bookable until 5:30, 5:30
+until 6:00). Availability/booking responses carry exact `finishTime`
+(start + combined duration) and `nextAvailableTime` (finish rounded up
+to the next step boundary; Ethiopian 5:30 + 2h45 → finish 8:15, next
+booking 8:30). Owner bookings skip
 the schedule checks; pass `"force": true` to book over a blocked slot or
 outside a worker's specialties.
 

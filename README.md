@@ -87,7 +87,8 @@ Login with `OWNER_USERNAME` / `OWNER_PASSWORD` from `backend/.env`. On a fresh d
 ## Booking conflict and release logic
 
 - A booking holds the worker/date/time while status is `pending`, `confirmed`, or `finished`.
-- Another customer cannot book the same held worker/date/time; the slot is disabled and the backend also rejects conflicts.
+- Booking starts are every 30 minutes (Ethiopian 5:00, 5:30, 6:00…; a smaller owner step is kept, migration 010 caps the old 60-minute setting at 30). Choosing a start shows start, total duration, exact finish, and the next booking start (finish rounded up to the next 30-minute boundary). Example: Ethiopian 5:30 + 2h45 finishes 8:15, so the next booking for that worker can start 8:30.
+- Another customer cannot book an overlapping held worker/date/time; overlapping starts are disabled and the backend also rejects conflicts. A same-day start stays bookable until the next half-hour boundary (5:00 until 5:30, 5:30 until 6:00 Ethiopian).
 - Day off, outside working hours, and owner-blocked slots are disabled.
 - Owner can confirm, cancel, move, finish, mark no-show, add walk-ins, and block slots.
 - `finished` still holds the time. Owner must click **Release** to free it.
@@ -101,7 +102,7 @@ From `/owner/login`, the owner manages:
 - Income & expenses: confirmed booking/package income, partial/full payments,
   refunds, manual income/expenses, recurring rent/salary/utilities,
   monthly budgets, daily cash closing, CSV export and print report
-- Salon name, tagline, phone, Telegram, address, opening hours, open days, slot length, main picture
+- Salon name, tagline, phone, Telegram, address, opening hours, open days, booking start step (max 30 minutes), main picture
 - Services: name, category, description, price in birr, duration, picture, active/visible
 - Workers: add/edit/remove, name, role, specialties, picture, working days/hours, availability
 - Gallery pictures and captions

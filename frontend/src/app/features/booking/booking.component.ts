@@ -3,13 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { StoreService } from '../../core/store.service';
 import { Booking, CATEGORIES, Category, Service } from '../../core/models';
-import { eligibleWorkers, formatDuration, selectedServiceTotals, workerAvailableForSlot } from './booking-logic';
+import { bookingStartTimes, bookingWindow, eligibleWorkers, formatDuration, isBookingSlotExpired, selectedServiceTotals, workerAvailableForSlot } from './booking-logic';
 import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, formatBothCalendars, formatBothTimes, formatEthiopian, formatEthiopianTime, formatEuropean, formatEuropeanTime, gregorianIsoToEthiopian } from '../../core/ethiopian-calendar';
 @Component({selector:'app-booking',standalone:true,imports:[FormsModule],template:`
 <section class="block wrap"><div class="card bookcard"><h2>{{store.content().bookingHeading}}</h2>
 <p class="muted">{{store.content().bookingText}}</p>
 @if(done();as b){<div class="success"><h3>ተመዝግቧል — request received, {{b.customerName.split(' ')[0]}}!</h3>
-<p>Service: <strong>{{store.bookingServiceLabel(b)}}</strong><br>@if(branchLabel(b)){Branch: <strong>{{branchLabel(b)}}</strong>@if(branchLocation(b)){ — {{branchLocation(b)}}}<br>}With: {{store.workerName(b.workerId)}}@if((b.services?.length??0)>1&&b.mainServiceName){ (main worker for {{b.mainServiceName}})}<br>When: {{bothDates(b.date)}} at {{bothTimes(b.time)}}<br>Total price: {{price(b)}} birr@if(b.durationMin){ · {{durationLabel(b.durationMin)}}} — pay at salon<br>Booking code: <strong class="code">{{b.code}}</strong><br>Status: Waiting for the salon to confirm — we will call you</p>
+<p>Service: <strong>{{store.bookingServiceLabel(b)}}</strong><br>@if(branchLabel(b)){Branch: <strong>{{branchLabel(b)}}</strong>@if(branchLocation(b)){ — {{branchLocation(b)}}}<br>}With: {{store.workerName(b.workerId)}}@if((b.services?.length??0)>1&&b.mainServiceName){ (main worker for {{b.mainServiceName}})}<br>When: {{bothDates(b.date)}}<br>Start: {{bothTimes(b.time)}}@if(bookingFinish(b)){<br>Finish: {{bothTimes(bookingFinish(b))}}@if(b.durationMin){ · {{durationLabel(b.durationMin)}}}}@if(bookingNext(b)){<br>Next booking can start: {{bothTimes(bookingNext(b))}}}<br>Total price: {{price(b)}} birr@if(b.durationMin){ · {{durationLabel(b.durationMin)}}} — pay at salon<br>Booking code: <strong class="code">{{b.code}}</strong><br>Status: Waiting for the salon to confirm — we will call you</p>
 <p class="muted">Your time is held for you. Please arrive 10 minutes early@if(branchLabel(b)){ at {{branchLabel(b)}}}.</p>
 <button class="btn ghost" (click)="done.set(null)">Book another appointment</button></div>}
 @else{<form (ngSubmit)="submit()"><div class="formgrid">
@@ -69,14 +69,21 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 </div>
 <div class="full"><label>Time · {{bothDates(date)}} ({{calendar==='ethiopian'?'Ethiopian time · የኢትዮጵያ ሰዓት':'European time'}})</label><div class="slots">@for(t of displaySlots();track t){<button type="button" class="chip slotbtn" [class.on]="time===t" [disabled]="slotDisabled(t)" (click)="time=t" [attr.aria-label]="bothTimes(t)"><span class="slotmain">{{primaryTime(t)}}</span><span class="slotsub">{{secondaryTime(t)}}</span></button>}</div>
 @if(availabilityLoading()){<p class="muted">Checking available times…</p>}
-@else if(noTimesMessage()){<p class="error">{{noTimesMessage()}}</p>}</div>
+@else if(noTimesMessage()){<p class="error">{{noTimesMessage()}}</p>}
+@if(time&&selectedWindow();as win){<div class="summary timesummary" aria-live="polite">
+<strong>Your booking time</strong><br>
+Start: <strong>{{bothTimes(win.time)}}</strong><br>
+Total duration: <strong>{{durationLabel(win.durationMin)}}</strong><br>
+Finish: <strong>{{bothTimes(win.finishTime)}}</strong><br>
+Next booking can start at: <strong>{{bothTimes(win.nextAvailableTime)}}</strong>
+</div>}</div>
 <div class="full"><label>Anything we should know? (optional)</label><textarea name="notes" [(ngModel)]="notes" rows="3" placeholder="e.g. It is for my sister's wedding. My hair is long. I will bring a photo of the style."></textarea></div>
 </div>@if(error()){<p class="error">{{error()}}</p>}
 <p class="row" style="margin-top:20px"><button class="btn" type="submit" [disabled]="busy()">{{busy()?'Sending…':'Book this time'}}</button><span class="muted">No payment now — pay at the salon, cash or Telebirr.</span></p></form>}
 </div>
 <h3 style="margin-top:36px">{{store.content().upcomingHeading}}</h3>
 @if(upcoming().length===0){<p class="muted">{{store.content().upcomingEmptyText}}</p>}
-@for(b of upcoming();track b.id){<p class="card upcoming">{{bothDates(b.date)}} · {{bothTimes(b.time)}} — {{store.bookingServiceLabel(b)}} · {{price(b)}} birr with {{store.workerName(b.workerId)}}@if(branchLabel(b)){ · <strong>{{branchLabel(b)}}</strong>} · {{b.status}} · code {{b.code}}</p>}
+@for(b of upcoming();track b.id){<p class="card upcoming">{{bothDates(b.date)}} · {{bothTimes(b.time)}}@if(bookingFinish(b)){–{{bothTimes(bookingFinish(b))}}}@if(b.durationMin){ ({{durationLabel(b.durationMin)}})}@if(bookingNext(b)){ · next booking {{bothTimes(bookingNext(b))}}} — {{store.bookingServiceLabel(b)}} · {{price(b)}} birr with {{store.workerName(b.workerId)}}@if(branchLabel(b)){ · <strong>{{branchLabel(b)}}</strong>} · {{b.status}} · code {{b.code}}</p>}
 <form class="cancelbox" (ngSubmit)="cancel()"><h3>{{store.content().cancelHeading}}</h3><p class="muted">{{store.content().cancelText}}</p>
 <div class="formgrid"><div><label>Booking code</label><input name="ccode" [(ngModel)]="cancelCode" placeholder="LULIT-XXXXX" required></div>
 <div><label>Phone number</label><input name="cphone" [(ngModel)]="cancelPhone" inputmode="tel" required></div></div>
@@ -106,7 +113,7 @@ styles:[`.bookcard{padding:24px;box-shadow:0 12px 32px rgba(69,50,39,.10)}@media
 .selectedmark{flex:0 0 auto;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--primary);color:var(--primary-text,#fff);font-weight:700}
 .ddfooter{border-top:1px solid var(--border);background:var(--surface-alt);padding:14px 16px;line-height:1.5}
 .dddone{width:100%;margin-top:12px}
-.selectedsummary{margin-top:4px}.selectedlist{list-style:none;margin:10px 0;padding:0}.selectedlist li{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid var(--border)}.totalline{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:10px;font-size:19px}.totalline strong{font-size:26px}.summary{padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-alt);line-height:1.55}
+.selectedsummary{margin-top:4px}.timesummary{margin-top:14px}.selectedlist{list-style:none;margin:10px 0;padding:0}.selectedlist li{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid var(--border)}.totalline{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:10px;font-size:19px}.totalline strong{font-size:26px}.summary{padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-alt);line-height:1.55}
 .code{font-size:22px;color:var(--accent)}.error{color:#b3261e;font-weight:600}.ok{color:#176b2c;font-weight:600}.cancelbox{background:var(--surface-alt);border-radius:16px;padding:24px;margin-top:24px}.upcoming{padding:14px 18px}.caltoggle{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.ethgrid{display:grid;grid-template-columns:1fr 2fr 1fr;gap:12px}@media(max-width:560px){.ethgrid{grid-template-columns:1fr 1fr}.ethgrid>div:last-child{grid-column:span 2}}@media(max-width:767px){.bookcard{padding:18px;border-radius:18px}.cancelbox{padding:18px}.caltoggle .chip{flex:1}.slots{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.slots .chip{width:100%;padding:10px 6px}.upcoming{padding:14px}.upcoming .row{align-items:flex-start}.code{font-size:20px;overflow-wrap:anywhere}}@media(max-width:767px){.ddpanel{max-height:68vh}.servicedd{font-size:16px;padding:12px 14px}}@media(max-width:380px){.slots{grid-template-columns:repeat(2,minmax(0,1fr))}}`]})
 export class BookingComponent implements OnDestroy{
  categories=CATEGORIES;
@@ -124,7 +131,7 @@ export class BookingComponent implements OnDestroy{
  cancelCode='';cancelPhone='';busy=signal(false);error=signal('');done=signal<Booking|null>(null);
  cancelMsg=signal('');cancelOk=signal(false);
  dropdownOpen=signal(false);
- availability=signal<{time:string;available:boolean}[]|null>(null);
+ availability=signal<{time:string;endTime?:string;finishTime?:string;nextAvailableTime?:string;available:boolean}[]|null>(null);
  availabilityLoading=signal(false);
  private availabilitySeq=0;
  private onDocumentClick=(e:Event)=>{if(this.dropdownOpen()&&!(e.target as HTMLElement)?.closest?.('.servicedd-wrap'))this.closeDropdown();};
@@ -200,6 +207,20 @@ export class BookingComponent implements OnDestroy{
  upcoming(){return this.store.myBookings().filter(b=>['pending','confirmed','finished'].includes(b.status)&&b.date>=this.today).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));}
  price(b:Booking){return this.store.bookingTotalPrice(b).toLocaleString();}
  durationLabel(min:number){return formatDuration(min);}
+ selectedWindow(){
+  if(!this.time||!this.totalDuration())return null;
+  const day=new Date(`${this.date}T12:00:00Z`).getUTCDay();
+  const {open}=this.store.hoursForDay(day);
+  return bookingWindow({time:this.time,durationMin:this.totalDuration(),slotMinutes:this.store.bookingStep(),openTime:open});
+ }
+ bookingFinish(b:Booking){
+  if(b.finishTime||b.endTime)return (b.finishTime||b.endTime)!;
+  return b.durationMin?bookingWindow({time:b.time,durationMin:b.durationMin,slotMinutes:this.store.bookingStep()}).finishTime:'';
+ }
+ bookingNext(b:Booking){
+  if(b.nextAvailableTime)return b.nextAvailableTime;
+  return b.durationMin?bookingWindow({time:b.time,durationMin:b.durationMin,slotMinutes:this.store.bookingStep()}).nextAvailableTime:'';
+ }
  private mins(t:string){const[h,m]=t.split(':').map(Number);return h*60+(m||0);}
  private service(){return this.selectedServices()[0];}
  packages(){return this.byCat('Bridal & Packages');}
@@ -288,8 +309,11 @@ export class BookingComponent implements OnDestroy{
  }
  displaySlots(){
   const api=this.availability();
-  const base=api?.length?api.map(s=>s.time):this.store.slots();
-  return [...new Set([...base,...this.store.slots()])].sort();
+  const day=new Date(`${this.date}T12:00:00Z`).getUTCDay();
+  const {open,close}=this.store.hoursForDay(day);
+  const local=bookingStartTimes(open,close,this.store.bookingStep());
+  const base=api?.length?api.map(s=>s.time):local;
+  return [...new Set([...base,...local])].sort();
  }
  slotDisabled(t:string){
   if(!this.branchId||!this.date||!this.selectedServiceIds().length)return true;
@@ -305,14 +329,12 @@ export class BookingComponent implements OnDestroy{
   if(this.workersFor(t).length===0)return true;
   const now=this.salonNow();
   if(this.date<now.date)return true;
-  // Grace period in Africa/Addis_Ababa salon time (not PC/browser local
-  // time): a slot stays open through its whole hour and disables when
-  // the next hour starts. E.g. Ethiopian 7:00 stays open at 7:17, 7:45
-  // and 7:59, and disables at 8:00 if it was not booked.
-  if(this.date===now.date&&this.mins(t)+60<=now.minutes)return true;
+  // Africa/Addis_Ababa salon time (not PC/browser local time): with
+  // half-hour starts, 5:00 stays open until 5:30 and 5:30 until 6:00.
+  if(isBookingSlotExpired(this.date,t,now.date,now.minutes,this.store.bookingStep()))return true;
   const api=this.availability();
   if(api){const slot=api.find(s=>s.time===t);if(slot)return !slot.available;}
-  return this.store.isSlotTaken(this.date,t,this.workerId,this.branchId);
+  return this.store.isSlotTaken(this.date,t,this.workerId,this.branchId,dur);
  }
  noTimesMessage(){
   if(!this.branchId)return 'Choose your branch above first, then pick a time.';
