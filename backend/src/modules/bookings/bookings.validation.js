@@ -13,6 +13,28 @@ const workerIdInput = z.union([
 /** Optional branch: omitted/null means "derive it from the worker". */
 const branchIdInput = z.coerce.number().int().positive().nullable().optional();
 
+const serviceIdInput = z.coerce.number().int().positive();
+
+/** serviceIds accepts [15,18], ["15","18"], "15,18", or repeated query
+ * params (which Express/zod sees as an array). Duplicates are rejected
+ * here so one package can never be charged twice. */
+const serviceIdsInput = z.preprocess((value) => {
+  if (typeof value === 'string') {
+    return value.split(',').map((part) => part.trim()).filter(Boolean);
+  }
+  return value;
+}, z.array(serviceIdInput).min(1, 'Choose at least one package.')
+  .max(20, 'Too many packages selected.')
+  .refine((ids) => new Set(ids).size === ids.length,
+    'The same package cannot be selected twice.'));
+
+function normalizeServiceSelection(data) {
+  const serviceIds = data.serviceIds?.length
+    ? data.serviceIds
+    : (data.serviceId ? [data.serviceId] : undefined);
+  return { ...data, serviceIds, serviceId: serviceIds?.[0] };
+}
+
 const statusInput = z.string().transform(normalizeStatus)
   .refine((value) => ALL_STATUSES.includes(value),
     `Status must be one of: ${ALL_STATUSES.join(', ')}.`);
@@ -20,7 +42,8 @@ const statusInput = z.string().transform(normalizeStatus)
 const createBookingSchema = z.object({
   id: z.union([z.string(), z.number()]).optional(), // client temp id, ignored
   code: z.string().max(40).optional(), // server always generates the real code
-  serviceId: z.coerce.number().int().positive(),
+  serviceId: serviceIdInput.optional(),
+  serviceIds: serviceIdsInput.optional(),
   workerId: workerIdInput.default('any'),
   branchId: branchIdInput,
   date: dateString,
@@ -34,11 +57,16 @@ const createBookingSchema = z.object({
   status: statusInput.optional(),
   walkIn: z.boolean().optional(),
   force: z.boolean().optional(), // owner only: book despite a blocked slot / specialty
-}).transform((data) => ({
+}).refine((data) => !data.serviceId || !data.serviceIds
+  || data.serviceIds.includes(data.serviceId), {
+  message: 'serviceId must be one of the selected packages.', path: ['serviceId'],
+}).transform((data) => normalizeServiceSelection({
   ...data,
   customerName: data.customerName || data.name,
   phone: data.phone || data.customerPhone,
-})).refine((data) => Boolean(data.customerName), {
+})).refine((data) => Boolean(data.serviceIds?.length), {
+  message: 'Please choose a service or at least one package.', path: ['serviceIds'],
+}).refine((data) => Boolean(data.customerName), {
   message: 'customerName is required.', path: ['customerName'],
 }).refine((data) => Boolean(data.phone), {
   message: 'phone is required.', path: ['phone'],
@@ -53,8 +81,9 @@ const availabilityQuerySchema = z.object({
   date: dateString,
   workerId: workerIdInput.optional(),
   branchId: z.coerce.number().int().positive().optional(),
-  serviceId: z.coerce.number().int().positive().optional(),
-});
+  serviceId: serviceIdInput.optional(),
+  serviceIds: serviceIdsInput.optional(),
+}).transform(normalizeServiceSelection);
 
 const listBookingsQuerySchema = z.object({
   date: dateString.optional(),
@@ -70,7 +99,8 @@ const listBookingsQuerySchema = z.object({
 const updateBookingSchema = z.object({
   id: z.union([z.string(), z.number()]).optional(),
   code: z.string().max(40).optional(),
-  serviceId: z.coerce.number().int().positive().optional(),
+  serviceId: serviceIdInput.optional(),
+  serviceIds: serviceIdsInput.optional(),
   workerId: workerIdInput.optional(),
   branchId: branchIdInput,
   date: dateString.optional(),
@@ -82,8 +112,12 @@ const updateBookingSchema = z.object({
   status: statusInput.optional(),
   walkIn: z.boolean().optional(),
   force: z.boolean().optional(),
-}).refine((data) => Object.keys(data).filter((k) => !['id', 'code'].includes(k)).length > 0,
-  'Nothing to update.');
+}).refine((data) => !data.serviceId || !data.serviceIds
+  || data.serviceIds.includes(data.serviceId), {
+  message: 'serviceId must be one of the selected packages.', path: ['serviceId'],
+}).transform(normalizeServiceSelection)
+  .refine((data) => Object.keys(data).filter((k) => !['id', 'code'].includes(k)).length > 0,
+    'Nothing to update.');
 
 const moveBookingSchema = z.object({
   date: dateString,
@@ -114,4 +148,5 @@ module.exports = {
   createBookingSchema, cancelBookingSchema, availabilityQuerySchema,
   listBookingsQuerySchema, updateBookingSchema, moveBookingSchema,
   createBlockedSlotSchema, listBlockedSlotsQuerySchema, statusInput,
+  serviceIdsInput, normalizeServiceSelection,
 };

@@ -307,7 +307,15 @@ async function syncBookingFinance(client, booking) {
     return refreshEntryTotals(client, existing.id, received > 0 ? 'refund_due' : 'void');
   }
 
-  let serviceName = booking.serviceName;
+  let serviceName = booking.serviceNames || booking.serviceName;
+  if (!serviceName && booking.id) {
+    const { rows } = await client.query(
+      `SELECT string_agg(service_name, ' + ' ORDER BY sort_order, id) AS name
+         FROM booking_services WHERE booking_id = $1`,
+      [booking.id],
+    );
+    serviceName = rows[0]?.name;
+  }
   if (!serviceName && booking.serviceId) {
     const { rows } = await client.query(
       'SELECT name FROM services WHERE id = $1', [booking.serviceId],
@@ -357,7 +365,11 @@ async function recordBookingPayment(bookingId, input) {
               b.worker_id AS "workerId", b.branch_id AS "branchId",
               b.booking_date AS date, b.customer_name AS "customerName",
               b.status, b.source, b.is_walk_in AS "walkIn",
-              b.total_price AS "totalPrice", s.name AS "serviceName"
+              b.total_price AS "totalPrice",
+              COALESCE(
+                (SELECT string_agg(bs.service_name, ' + ' ORDER BY bs.sort_order, bs.id)
+                   FROM booking_services bs WHERE bs.booking_id = b.id),
+                s.name) AS "serviceName"
          FROM bookings b JOIN services s ON s.id = b.service_id
         WHERE b.id = $1 FOR UPDATE OF b`, [bookingId],
     );
@@ -471,7 +483,7 @@ function summarize(entries, payments, filters = {}) {
     (e) => `${e.entryType}:${e.category.toLowerCase()}`,
     (e) => `${e.entryType === 'income' ? 'Income' : 'Expense'} · ${e.category}`);
   const services = breakdown(income.filter((e) => e.serviceId || e.serviceName),
-    (e) => String(e.serviceId || e.serviceName), (e) => e.serviceName || 'Service/package');
+    (e) => String(e.serviceName || e.serviceId), (e) => e.serviceName || 'Service/package');
   const workers = breakdown(income.filter((e) => e.workerId || e.workerName),
     (e) => String(e.workerId || e.workerName), (e) => e.workerName || 'Worker');
   const branches = breakdown(entries.filter((e) => e.status !== 'void'),
@@ -486,7 +498,7 @@ function summarize(entries, payments, filters = {}) {
         + (p.kind === 'refund' ? -p.amount : p.amount));
     }
   };
-  addReceived(services, (p) => String(p.serviceId || p.serviceName));
+  addReceived(services, (p) => String(p.serviceName || p.serviceId));
   addReceived(workers, (p) => String(p.workerId || p.workerName));
   addReceived(branches, (p) => String(p.branchId || 'none'));
 

@@ -62,3 +62,36 @@ test('explicit worker days/hours still win over salon defaults', () => {
   assert.equal(workerAvailableForSlot(w,
     { day: 1, time: '16:00', durationMin: 60, salonOpen: '08:00', salonClose: '20:00' }), true);
 });
+
+import { canWorkerDoAllServices, formatDuration, selectedServiceTotals }
+  from '../src/app/features/booking/booking-logic.ts';
+
+test('multi-package total: Bride + Weekend glow = 10,900 birr, 6 hours', () => {
+  const totals = selectedServiceTotals([
+    { id: '15', name: "Bride's full package", category: 'Bridal & Packages', price: 8500, durationMin: 240 },
+    { id: '18', name: 'Weekend glow package', category: 'Bridal & Packages', price: 2400, durationMin: 120 },
+  ]);
+  assert.equal(totals.totalPrice, 10900);
+  assert.equal(totals.durationMin, 360);
+  assert.equal(formatDuration(totals.durationMin), '6 hours');
+  assert.equal(totals.label, "Bride's full package + Weekend glow package");
+});
+
+test('worker must be capable of ALL selected packages', () => {
+  const packages = [
+    { id: '15', category: 'Bridal & Packages' },
+    { id: '18', category: 'Bridal & Packages' },
+  ];
+  assert.equal(canWorkerDoAllServices(
+    { specialties: ['Hair'], serviceIds: ['15', '18'] }, packages), true);
+  assert.equal(canWorkerDoAllServices(
+    { specialties: ['Hair'], serviceIds: ['15'] }, packages), false);
+  assert.equal(canWorkerDoAllServices(
+    { specialties: ['Bridal & Packages'], serviceIds: [] }, packages), true);
+});
+
+test('combined 6-hour package last start is 14:00 for 08:00-20:00 salon', () => {
+  const slot = { day: 5, durationMin: 360, salonOpen: '08:00', salonClose: '20:00' };
+  assert.equal(workerAvailableForSlot({}, { ...slot, time: '14:00' }), true);
+  assert.equal(workerAvailableForSlot({}, { ...slot, time: '15:00' }), false);
+});

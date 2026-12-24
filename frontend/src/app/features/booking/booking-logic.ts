@@ -55,3 +55,38 @@ export function workerAvailableForSlot(
   return mins(slot.time) >= mins(start)
     && mins(slot.time) + slot.durationMin <= mins(end);
 }
+
+export interface PricedService {
+  id: string;
+  name?: string;
+  category: string;
+  price: number;
+  durationMin: number;
+}
+
+/** Worker must be capable of every selected package, not just one. */
+export function canWorkerDoAllServices(
+  worker: WorkerCapability,
+  services: { id: string; category: string }[],
+): boolean {
+  return services.every((service) => canWorkerDoService(worker, service));
+}
+
+/** Combined customer-facing total for one or more selected packages. */
+export function selectedServiceTotals(services: PricedService[]): {
+  totalPrice: number; durationMin: number; label: string;
+} {
+  return {
+    totalPrice: services.reduce((sum, s) => sum + Number(s.price || 0), 0),
+    durationMin: services.reduce((sum, s) => sum + Number(s.durationMin || 0), 0),
+    label: services.map((s) => s.name || 'Package').join(' + '),
+  };
+}
+
+export function formatDuration(durationMin: number): string {
+  const hours = Math.floor(durationMin / 60);
+  const minutes = durationMin % 60;
+  if (!hours) return `${minutes} min`;
+  if (!minutes) return hours === 1 ? '1 hour' : `${hours} hours`;
+  return `${hours}h ${minutes}m`;
+}

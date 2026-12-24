@@ -2,14 +2,14 @@ import { Component, effect, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { StoreService } from '../../core/store.service';
-import { Booking, CATEGORIES } from '../../core/models';
-import { canWorkerDoService, workerAvailableForSlot } from './booking-logic';
+import { Booking, CATEGORIES, Service } from '../../core/models';
+import { canWorkerDoAllServices, formatDuration, selectedServiceTotals, workerAvailableForSlot } from './booking-logic';
 import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, formatBothCalendars, formatBothTimes, formatEthiopian, formatEthiopianTime, formatEuropean, formatEuropeanTime, gregorianIsoToEthiopian } from '../../core/ethiopian-calendar';
 @Component({selector:'app-booking',standalone:true,imports:[FormsModule],template:`
 <section class="block wrap"><div class="card bookcard"><h2>{{store.content().bookingHeading}}</h2>
 <p class="muted">{{store.content().bookingText}}</p>
 @if(done();as b){<div class="success"><h3>ተመዝግቧል — request received, {{b.customerName.split(' ')[0]}}!</h3>
-<p>Service: <strong>{{store.serviceName(b.serviceId)}}</strong><br>@if(branchLabel(b)){Branch: <strong>{{branchLabel(b)}}</strong>@if(branchLocation(b)){ — {{branchLocation(b)}}}<br>}With: {{store.workerName(b.workerId)}}<br>When: {{bothDates(b.date)}} at {{bothTimes(b.time)}}<br>Price: {{price(b)}} birr — pay at salon<br>Booking code: <strong class="code">{{b.code}}</strong><br>Status: Waiting for the salon to confirm — we will call you</p>
+<p>Service: <strong>{{store.bookingServiceLabel(b)}}</strong><br>@if(branchLabel(b)){Branch: <strong>{{branchLabel(b)}}</strong>@if(branchLocation(b)){ — {{branchLocation(b)}}}<br>}With: {{store.workerName(b.workerId)}}<br>When: {{bothDates(b.date)}} at {{bothTimes(b.time)}}<br>Total price: {{price(b)}} birr@if(b.durationMin){ · {{durationLabel(b.durationMin)}}} — pay at salon<br>Booking code: <strong class="code">{{b.code}}</strong><br>Status: Waiting for the salon to confirm — we will call you</p>
 <p class="muted">Your time is held for you. Please arrive 10 minutes early@if(branchLabel(b)){ at {{branchLabel(b)}}}.</p>
 <button class="btn ghost" (click)="done.set(null)">Book another appointment</button></div>}
 @else{<form (ngSubmit)="submit()"><div class="formgrid">
@@ -23,10 +23,19 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 @if(noCapableMessage()){<p class="error">{{noCapableMessage()}}</p>@if(branchWithCapable();as alt){<p><button type="button" class="btn ghost" (click)="chooseBranch(alt.id)">Book at {{alt.name}} instead</button></p>}}</div>
 <div><label>Your name</label><input name="name" [(ngModel)]="name" required placeholder="Your full name"></div>
 <div><label>Phone number</label><input name="phone" [(ngModel)]="phone" required inputmode="tel" placeholder="Phone number"></div>
-<div><label>Service</label><select name="service" [(ngModel)]="serviceId" (ngModelChange)="onServiceChange($event)" required>
-@for(c of categories;track c){<optgroup [label]="c">@for(s of byCat(c);track s.id){<option [value]="s.id">{{s.name}} — {{s.price.toLocaleString()}} birr</option>}</optgroup>}</select></div>
+<div><label>Service or packages</label><select name="service" [(ngModel)]="choiceId" (ngModelChange)="onChoiceChange($event)" required>
+<option value="__packages__">Packages — choose one or more</option>
+@for(c of normalCategories;track c){<optgroup [label]="c">@for(s of byCat(c);track s.id){<option [value]="s.id">{{s.name}} — {{s.price.toLocaleString()}} birr</option>}</optgroup>}</select></div>
 <div><label>Who do you want?</label><select name="worker" [(ngModel)]="workerId" [disabled]="!branchId" (ngModelChange)="workerId=$event;time='';refreshAvailability()"><option value="any">{{branchId?'First available at this branch':'Choose a branch first'}}</option>
 @for(w of capableWorkers();track w.id){<option [value]="w.id">{{w.name}} — {{w.role}}@if(w.days?.length){ ({{days(w.days)}})}</option>}</select></div>
+@if(packageMode){<div class="full"><label>Choose one or more packages</label>
+<div class="packagegrid">@for(pkg of packages();track pkg.id){<label class="packagecard" [class.on]="isPackageSelected(pkg.id)">
+<input type="checkbox" [name]="'package-'+pkg.id" [checked]="isPackageSelected(pkg.id)" (change)="togglePackage(pkg.id,$any($event.target).checked)">
+<span class="packagemain"><strong>{{pkg.name}}</strong><span>{{pkg.price.toLocaleString()}} birr · {{durationLabel(pkg.durationMin)}}</span></span>
+</label>}</div>
+@if(!packageIds.length){<p class="error">Please choose at least one package.</p>}</div>}
+<div class="full summary" aria-live="polite"><strong>Selected:</strong> {{selectedLabel()||'Nothing yet'}}<br>
+<strong>Total price: {{totalPrice().toLocaleString()}} birr</strong> · Total time: {{durationLabel(totalDuration())}}</div>
 <div class="full"><label>Day — choose your calendar</label>
 <div class="caltoggle" role="group" aria-label="Choose calendar">
 <button type="button" class="chip" [class.on]="calendar==='ethiopian'" (click)="setCalendar('ethiopian')">Ethiopian calendar · የኢትዮጵያ ቀን መቁጠሪያ</button>
@@ -48,7 +57,7 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 </div>
 <h3 style="margin-top:36px">{{store.content().upcomingHeading}}</h3>
 @if(upcoming().length===0){<p class="muted">{{store.content().upcomingEmptyText}}</p>}
-@for(b of upcoming();track b.id){<p class="card upcoming">{{bothDates(b.date)}} · {{bothTimes(b.time)}} — {{store.serviceName(b.serviceId)}} with {{store.workerName(b.workerId)}}@if(branchLabel(b)){ · <strong>{{branchLabel(b)}}</strong>} · {{b.status}} · code {{b.code}}</p>}
+@for(b of upcoming();track b.id){<p class="card upcoming">{{bothDates(b.date)}} · {{bothTimes(b.time)}} — {{store.bookingServiceLabel(b)}} · {{price(b)}} birr with {{store.workerName(b.workerId)}}@if(branchLabel(b)){ · <strong>{{branchLabel(b)}}</strong>} · {{b.status}} · code {{b.code}}</p>}
 <form class="cancelbox" (ngSubmit)="cancel()"><h3>{{store.content().cancelHeading}}</h3><p class="muted">{{store.content().cancelText}}</p>
 <div class="formgrid"><div><label>Booking code</label><input name="ccode" [(ngModel)]="cancelCode" placeholder="LULIT-XXXXX" required></div>
 <div><label>Phone number</label><input name="cphone" [(ngModel)]="cancelPhone" inputmode="tel" required></div></div>
@@ -57,15 +66,17 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 styles:[`.bookcard{padding:24px;box-shadow:0 12px 32px rgba(69,50,39,.10)}@media(min-width:768px){.bookcard{padding:40px}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.full{grid-column:span 2}}
 .slots{display:flex;flex-wrap:wrap;gap:8px}.slotbtn{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.25;padding:8px 14px;border-radius:16px}.slotmain{font-weight:700;font-size:16px}.slotsub{font-size:12px;opacity:.75;font-weight:500}.chip:disabled{opacity:.45;text-decoration:line-through;cursor:not-allowed;background:var(--surface-alt)}
 .branchgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}.branchcard{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);font:inherit;cursor:pointer;min-height:44px}.branchcard strong{font-family:var(--font-heading);font-size:19px}.branchcard span{color:var(--muted);font-size:14px;line-height:1.4}.branchcard .branchhours{font-size:13px}.branchcard.on{border-color:var(--primary);background:var(--surface-alt);box-shadow:inset 0 0 0 1px var(--primary)}
+.packagegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}.packagecard{display:flex;gap:10px;align-items:flex-start;padding:14px;border:1px solid var(--border);border-radius:16px;background:var(--surface);cursor:pointer}.packagecard.on{border-color:var(--primary);background:var(--surface-alt);box-shadow:inset 0 0 0 1px var(--primary)}.packagecard input{width:20px;height:20px;margin-top:2px}.packagemain{display:flex;flex-direction:column;gap:2px}.packagemain span{color:var(--muted)}.summary{padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-alt);line-height:1.55}
 .code{font-size:22px;color:var(--accent)}.error{color:#b3261e;font-weight:600}.ok{color:#176b2c;font-weight:600}.cancelbox{background:var(--surface-alt);border-radius:16px;padding:24px;margin-top:24px}.upcoming{padding:14px 18px}.caltoggle{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.ethgrid{display:grid;grid-template-columns:1fr 2fr 1fr;gap:12px}@media(max-width:560px){.ethgrid{grid-template-columns:1fr 1fr}.ethgrid>div:last-child{grid-column:span 2}}@media(max-width:767px){.bookcard{padding:18px;border-radius:18px}.cancelbox{padding:18px}.caltoggle .chip{flex:1}.slots{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.slots .chip{width:100%;padding:10px 6px}.upcoming{padding:14px}.upcoming .row{align-items:flex-start}.code{font-size:20px;overflow-wrap:anywhere}}@media(max-width:380px){.slots{grid-template-columns:repeat(2,minmax(0,1fr))}}`]})
 export class BookingComponent implements OnDestroy{
  categories=CATEGORIES;
+ normalCategories=CATEGORIES.filter(c=>c!=='Bridal & Packages');
  // Salon timezone, NOT the visitor's browser timezone: a browser set to
  // another country (e.g. late-night PST) must not make every salon time
  // look "already past" when it is still morning in Addis Ababa.
  private salonNow(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Addis_Ababa',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());const g=(t:string)=>p.find(x=>x.type===t)?.value??'';return{date:`${g('year')}-${g('month')}-${g('day')}`,minutes:(Number(g('hour'))%24)*60+Number(g('minute'))};}
  today=this.salonNow().date;
- serviceId='';workerId='any';branchId='';date=this.today;time='';name='';phone='';notes='';
+ serviceId='';choiceId='';packageMode=false;packageIds:string[]=[];workerId='any';branchId='';date=this.today;time='';name='';phone='';notes='';
  calendar:'ethiopian'|'european'='ethiopian';
  ethMonths=ETHIOPIAN_MONTHS;
  private ethToday=gregorianIsoToEthiopian(this.today)??{year:2019,month:1,day:1};
@@ -75,14 +86,15 @@ export class BookingComponent implements OnDestroy{
  availability=signal<{time:string;available:boolean}[]|null>(null);
  availabilityLoading=signal(false);
  private availabilitySeq=0;
- private prefill=()=>{const s=localStorage.getItem('book-service');const w=localStorage.getItem('book-worker');const br=localStorage.getItem('book-branch');if(s)this.serviceId=s;if(br)this.branchId=this.store.resolveBranchId(br);if(w){this.workerId=w;this.syncBranchFromWorker();}else if(br){this.workerId='any';}this.time='';this.ensureWorkerValid();this.refreshAvailability();};
+ private prefill=()=>{const s=localStorage.getItem('book-service');this.packageMode=false;this.packageIds=[];const w=localStorage.getItem('book-worker');const br=localStorage.getItem('book-branch');if(s){this.serviceId=s;this.choiceId=s;}if(br)this.branchId=this.store.resolveBranchId(br);if(w){this.workerId=w;this.syncBranchFromWorker();}else if(br){this.workerId='any';}this.time='';this.ensureWorkerValid();this.refreshAvailability();};
  constructor(public store:StoreService,route:ActivatedRoute){
   this.serviceId=route.snapshot.queryParamMap.get('service')??localStorage.getItem('book-service')??'';
+  this.choiceId=this.serviceId;
   this.workerId=route.snapshot.queryParamMap.get('worker')??localStorage.getItem('book-worker')??'any';
   this.branchId=this.store.resolveBranchId(route.snapshot.queryParamMap.get('branch')??localStorage.getItem('book-branch'));
   this.syncBranchFromWorker();
   window.addEventListener('book-prefill',this.prefill);void this.store.refreshMyBookings();
-  setTimeout(()=>{if(!this.serviceId)this.serviceId=this.store.services()[0]?.id??'';this.refreshAvailability();},0);
+  setTimeout(()=>{if(!this.serviceId){const first=this.store.services().find(s=>s.active&&s.category!=='Bridal & Packages')??this.store.services()[0];if(first)this.applyServiceSelection(first.id);}this.syncPackagePrefill();this.refreshAvailability();},0);
   // Branches/workers may arrive after this form opens (placeholders are
   // replaced by real records): keep the chosen branch/worker valid.
   effect(()=>{const branches=this.store.activeBranches();const workers=this.store.workers();const services=this.store.services();
@@ -102,7 +114,8 @@ export class BookingComponent implements OnDestroy{
    }
    // Saved/pre-chosen worker who cannot do the selected package at
    // this branch: reset to First available once real data has loaded.
-   if(workers.length&&services.length&&this.branchId&&this.serviceId
+   if(services.length&&this.syncPackagePrefill())later();
+   if(workers.length&&services.length&&this.branchId&&this.selectedServiceIds().length
      &&this.ensureWorkerValid())later();
   });
  }
@@ -144,14 +157,42 @@ export class BookingComponent implements OnDestroy{
  byCat(c:string){return this.store.services().filter(s=>s.active&&s.category===c);}
  days(d?:number[]){const n=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];return (d??[]).map(x=>n[x]).join(', ');}
  upcoming(){return this.store.myBookings().filter(b=>['pending','confirmed','finished'].includes(b.status)&&b.date>=this.today).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));}
- price(b:Booking){return this.store.services().find(s=>s.id===b.serviceId)?.price.toLocaleString()??'';}
+ price(b:Booking){return this.store.bookingTotalPrice(b).toLocaleString();}
+ durationLabel(min:number){return formatDuration(min);}
  private mins(t:string){const[h,m]=t.split(':').map(Number);return h*60+(m||0);}
- private service(){return this.store.services().find(s=>s.id===this.serviceId);}
+ private service(){return this.selectedServices()[0];}
+ packages(){return this.byCat('Bridal & Packages');}
+ selectedServices():Service[]{
+  const ids=this.packageMode?this.packageIds:(this.serviceId?[this.serviceId]:[]);
+  return ids.map(id=>this.store.services().find(s=>s.id===id&&s.active)).filter((s):s is Service=>!!s);
+ }
+ selectedServiceIds(){return this.selectedServices().map(s=>s.id);}
+ selectedLabel(){return selectedServiceTotals(this.selectedServices()).label;}
+ totalPrice(){return selectedServiceTotals(this.selectedServices()).totalPrice;}
+ totalDuration(){return selectedServiceTotals(this.selectedServices()).durationMin;}
+ isPackageSelected(id:string){return this.packageIds.includes(id);}
+ private syncPackagePrefill(){
+  if(this.packageMode||!this.serviceId)return false;
+  const svc=this.store.services().find(s=>s.id===this.serviceId);
+  if(svc?.category!=='Bridal & Packages')return false;
+  this.packageMode=true;this.packageIds=[svc.id];this.choiceId='__packages__';this.time='';
+  this.ensureWorkerValid();
+  return true;
+ }
+ private applyServiceSelection(id:string){
+  const svc=this.store.services().find(s=>s.id===id);
+  if(svc?.category==='Bridal & Packages'){
+   this.packageMode=true;this.packageIds=[id];this.serviceId=id;this.choiceId='__packages__';
+  }else{
+   this.packageMode=false;this.packageIds=[];this.serviceId=id;this.choiceId=id;
+  }
+ }
  /** Workers at a branch who can do the selected service/package.
   * Mirrors the backend: linked serviceIds first, specialties fallback. */
  capableAtBranch(branchId:string){
-  const svc=this.service();
-  return this.store.workersForBranch(branchId).filter(w=>canWorkerDoService(w,svc));
+  const selected=this.selectedServices();
+  return this.store.workersForBranch(branchId)
+    .filter(w=>canWorkerDoAllServices(w,selected));
  }
  capableWorkers(){return this.capableAtBranch(this.branchId);}
  /** Another branch that does have a worker for this service, if any. */
@@ -160,11 +201,11 @@ export class BookingComponent implements OnDestroy{
   return this.store.activeBranches().find(b=>b.id!==this.branchId&&this.capableAtBranch(b.id).length>0)??null;
  }
  noCapableMessage(){
-  if(!this.branchId||!this.serviceId||this.capableWorkers().length)return '';
+  if(!this.branchId||!this.selectedServiceIds().length||this.capableWorkers().length)return '';
   const svc=this.service();
   const branch=this.store.branchById(this.branchId);
   const alt=this.branchWithCapable();
-  return `No worker for ${svc?.name??'this service'} at ${branch?.name??'this branch'} yet. `
+  return `No worker for ${this.selectedLabel()||svc?.name||'this service'} at ${branch?.name??'this branch'} yet. `
     +(alt?`Please choose ${alt.name}, or the owner must assign a worker to this branch in the dashboard.`
          :'The owner must assign a worker for it in the dashboard.');
  }
@@ -177,8 +218,22 @@ export class BookingComponent implements OnDestroy{
   this.workerId='any';this.time='';
   return true;
  }
- onServiceChange(id:string){
-  this.serviceId=id;this.time='';
+ onChoiceChange(id:string){
+  this.time='';
+  if(id==='__packages__'){
+   this.packageMode=true;this.choiceId=id;
+   if(!this.packageIds.length&&this.packages()[0])this.packageIds=[this.packages()[0].id];
+   this.serviceId=this.packageIds[0]??'';
+  }else this.applyServiceSelection(id);
+  this.ensureWorkerValid();
+  this.refreshAvailability();
+ }
+ togglePackage(id:string,checked:boolean){
+  this.packageMode=true;this.choiceId='__packages__';this.time='';
+  this.packageIds=checked
+    ? [...new Set([...this.packageIds,id])]
+    : this.packageIds.filter(x=>x!==id);
+  this.serviceId=this.packageIds[0]??'';
   this.ensureWorkerValid();
   this.refreshAvailability();
  }
@@ -186,7 +241,7 @@ export class BookingComponent implements OnDestroy{
   * Missing worker days/hours follow the salon hours for that day. */
  private workersFor(t:string){
   const day=new Date(`${this.date}T12:00:00Z`).getUTCDay();
-  const dur=this.service()?.durationMin??60;
+  const dur=this.totalDuration()||60;
   const {open,close}=this.store.hoursForDay(day);
   const pool=this.workerId==='any'?this.capableWorkers():this.capableWorkers().filter(w=>w.id===this.workerId);
   return pool.filter(w=>workerAvailableForSlot(w,
@@ -198,7 +253,7 @@ export class BookingComponent implements OnDestroy{
   return [...new Set([...base,...this.store.slots()])].sort();
  }
  slotDisabled(t:string){
-  if(!this.branchId||!this.date||!this.serviceId)return true;
+  if(!this.branchId||!this.date||!this.selectedServiceIds().length)return true;
   const day=new Date(`${this.date}T12:00:00Z`).getUTCDay();
   const settings=this.store.settings();
   if(settings.openDays?.length&&!settings.openDays.includes(day))return true;
@@ -206,7 +261,7 @@ export class BookingComponent implements OnDestroy{
   // owner-editable Sunday hours). A long package must also FINISH
   // before closing, so late starts are disabled.
   const {open,close}=this.store.hoursForDay(day,settings);
-  const dur=this.service()?.durationMin??60;
+  const dur=this.totalDuration()||60;
   if(this.mins(t)<this.mins(open)||this.mins(t)+dur>this.mins(close))return true;
   if(this.workersFor(t).length===0)return true;
   const now=this.salonNow();
@@ -223,12 +278,13 @@ export class BookingComponent implements OnDestroy{
  noTimesMessage(){
   if(!this.branchId)return 'Choose your branch above first, then pick a time.';
   if(this.noCapableMessage())return this.noCapableMessage();
-  if(!this.date||!this.serviceId)return '';
+  if(this.packageMode&&!this.packageIds.length)return 'Please choose at least one package.';
+  if(!this.date||!this.selectedServiceIds().length)return '';
   if(this.displaySlots().some(t=>!this.slotDisabled(t)))return '';
   const svc=this.service();
   if(this.workerId!=='any'&&this.capableWorkers().every(w=>w.id!==this.workerId)){
    const w=this.store.workers().find(x=>x.id===this.workerId);
-   return `${w?.name??'That worker'} does not do ${svc?.name??'this service'}. Please choose another worker, or “First available”.`;
+   return `${w?.name??'That worker'} does not do all selected packages (${this.selectedLabel()||svc?.name||'this service'}). Please choose another worker, or “First available”.`;
   }
   const now=this.salonNow();
   if(this.date===now.date)return 'No times are left today for this service. Please choose tomorrow or another day.';
@@ -237,12 +293,12 @@ export class BookingComponent implements OnDestroy{
  async refreshAvailability(){
   const seq=++this.availabilitySeq;
   if(this.time&&this.slotDisabled(this.time))this.time='';
-  if(!this.date||!this.serviceId){this.availability.set(null);return;}
+  if(!this.date||!this.selectedServiceIds().length){this.availability.set(null);this.availabilityLoading.set(false);return;}
   // Drop the previous service/date answer while checking, so stale
   // all-disabled slots never flash for the new selection.
   this.availability.set(null);
   this.availabilityLoading.set(true);
-  const slots=await this.store.getAvailability(this.date,this.workerId,this.serviceId,this.branchId);
+  const slots=await this.store.getAvailability(this.date,this.workerId,this.selectedServiceIds(),this.branchId);
   if(seq!==this.availabilitySeq)return;
   this.availability.set(slots);
   this.availabilityLoading.set(false);
@@ -256,12 +312,13 @@ export class BookingComponent implements OnDestroy{
    this.workerId='any';this.time='';
    return this.error.set('That worker is at the other branch. Please choose a worker at this branch and pick a time again.');
   }
-  if(!this.serviceId)return this.error.set('Please choose a service.');
+  if(this.packageMode&&!this.packageIds.length)return this.error.set('Please choose at least one package.');
+  if(!this.selectedServiceIds().length)return this.error.set('Please choose a service.');
   if(!this.time||this.slotDisabled(this.time))return this.error.set('Please choose an available time.');
   if(this.name.trim().length<2)return this.error.set('Please enter your name.');
   if(!/^(\+251|0)?[79]\d{8}$/.test(this.phone.replace(/[\s-]/g,'')))return this.error.set('Please enter a valid Ethiopian phone number.');
   this.busy.set(true);
-  try{const b=await this.store.createBooking({serviceId:this.serviceId,workerId:this.workerId,branchId:this.branchId,date:this.date,time:this.time,customerName:this.name.trim(),phone:this.phone.trim(),notes:this.notes.trim()});
+  try{const b=await this.store.createBooking({serviceId:this.selectedServiceIds()[0],serviceIds:this.selectedServiceIds(),workerId:this.workerId,branchId:this.branchId,date:this.date,time:this.time,customerName:this.name.trim(),phone:this.phone.trim(),notes:this.notes.trim()});
   this.done.set(b);this.time='';this.refreshAvailability();}catch{this.error.set('That time could not be booked — it may have just been taken. Please pick another time.');this.refreshAvailability();}
   finally{this.busy.set(false);}
  }

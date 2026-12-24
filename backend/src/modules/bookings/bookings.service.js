@@ -12,6 +12,9 @@ const servicesRepository = require('../services/services.repository');
 const branchesService = require('../branches/branches.service');
 const financeService = require('../finance/finance.service');
 const repository = require('./bookings.repository');
+const {
+  selectedServiceIds, resolveSelectedServices, serviceTotals,
+} = require('./availability.service');
 const { HELD_STATUSES } = require('./bookings.constants');
 
 /**
@@ -21,12 +24,21 @@ const { HELD_STATUSES } = require('./bookings.constants');
  * links nor specialties (can do everything). The specialty fallback means
  * a newly added service is bookable without re-linking every worker.
  */
-async function workerCanDoService(client, worker, service) {
-  const linked = await repository.workerServiceIds(client, worker.id);
+async function workerCanDoService(client, worker, service, linkedIds) {
+  const linked = linkedIds || await repository.workerServiceIds(client, worker.id);
   if (linked.includes(Number(service.id))) return true;
   const specialties = worker.specialties || [];
   if (specialties.length > 0) return specialties.includes(service.category);
   return linked.length === 0;
+}
+
+async function workerCanDoAllServices(client, worker, services) {
+  const linked = await repository.workerServiceIds(client, worker.id);
+  for (const service of services) {
+    // eslint-disable-next-line no-await-in-loop
+    if (!(await workerCanDoService(client, worker, service, linked))) return false;
+  }
+  return true;
 }
 
 /**
@@ -98,11 +110,11 @@ async function createBooking(input, { owner = false, walkIn = false } = {}) {
   const settings = await settingsService.getSettings();
 
   const booking = await withTransaction(async (client) => {
-    const service = await servicesRepository.getServiceById(input.serviceId, client);
-    if (!service) throw badRequest('Selected service does not exist.');
-    if (!service.active && !owner) throw badRequest('Selected service is not available.');
-
-    const durationMin = service.durationMin;
+    const services = await resolveSelectedServices(
+      selectedServiceIds(input), { owner, client },
+    );
+    const service = services[0];
+    const { durationMin, totalPrice, serviceNames } = serviceTotals(services);
     const endTime = addMinutes(input.time, durationMin);
     if (timeToMinutes(endTime) <= timeToMinutes(input.time)) {
       throw badRequest('That booking would run past midnight.');
@@ -124,7 +136,7 @@ async function createBooking(input, { owner = false, walkIn = false } = {}) {
             || Number(candidate.branchId) === Number(requestedBranchId)));
       for (const candidate of candidates) {
         // eslint-disable-next-line no-await-in-loop
-        if (!(await workerCanDoService(client, candidate, service))) continue;
+        if (!(await workerCanDoAllServices(client, candidate, services))) continue;
         try {
           // eslint-disable-next-line no-await-in-loop
           await assertSlotFree(client, {
@@ -148,8 +160,9 @@ async function createBooking(input, { owner = false, walkIn = false } = {}) {
       // Derive the branch from the worker when none was sent; a sent
       // branchId must be active and match the worker's branch.
       branch = await resolveBookingBranch(client, worker, requestedBranchId);
-      if (!(owner && input.force) && !(await workerCanDoService(client, worker, service))) {
-        throw badRequest(`${worker.name} does not offer ${service.name}. Please choose another worker.`);
+      if (!(owner && input.force)
+          && !(await workerCanDoAllServices(client, worker, services))) {
+        throw badRequest(`${worker.name} does not offer all selected packages (${serviceNames}). Please choose another worker.`);
       }
       await assertSlotFree(client, {
         workerId: worker.id, date: input.date,
@@ -174,7 +187,7 @@ async function createBooking(input, { owner = false, walkIn = false } = {}) {
       notes: input.notes || '',
       source: isWalkIn ? 'walk_in' : (owner ? 'owner' : 'online'),
       walkIn: isWalkIn,
-      totalPrice: service.price,
+      totalPrice,
       currency: service.currency || settings.currency,
     };
 
@@ -187,8 +200,10 @@ async function createBooking(input, { owner = false, walkIn = false } = {}) {
         const inserted = await repository.insertBooking(client, {
           ...data, code: generateBookingCode(isWalkIn ? 'WALK' : 'LUL'),
         });
+        await repository.replaceBookingServices(client, inserted.id, services);
         await financeService.syncBookingFinance(client, {
-          ...inserted, serviceName: service.name,
+          ...inserted, serviceName: serviceNames, serviceNames,
+          serviceIds: services.map((item) => String(item.id)), services,
         });
         await client.query('RELEASE SAVEPOINT booking_insert');
         return inserted;
@@ -289,9 +304,32 @@ async function moveBooking(id, { date, time, workerId, branchId, force }, extraF
     const booking = await repository.lockBooking(client, id);
     if (!booking) throw notFound('Booking not found.');
 
-    const serviceId = extraFields.serviceId || Number(booking.serviceId);
-    const service = await servicesRepository.getServiceById(serviceId, client);
-    if (!service) throw badRequest('Selected service does not exist.');
+    const explicitlyChangingServices = extraFields.serviceIds?.length
+      || extraFields.serviceId !== undefined;
+    let services;
+    if (explicitlyChangingServices) {
+      services = await resolveSelectedServices(
+        selectedServiceIds(extraFields), { owner: true, client },
+      );
+    } else {
+      // A plain move/edit preserves the original package snapshots,
+      // combined price and combined duration exactly.
+      const existingItems = await repository.listBookingServices(booking.id, client);
+      services = existingItems.length ? existingItems.map((item) => ({
+        ...item, id: item.serviceId,
+      })) : await resolveSelectedServices(
+        [Number(booking.serviceId)], { owner: true, client },
+      );
+    }
+    const service = services[0];
+    const serviceId = Number(service.id ?? service.serviceId);
+    const totals = serviceTotals(services);
+    const durationMin = explicitlyChangingServices
+      ? totals.durationMin : Number(booking.durationMin || totals.durationMin);
+    const totalPrice = explicitlyChangingServices
+      ? totals.totalPrice : Number(booking.totalPrice ?? totals.totalPrice);
+    const serviceNames = totals.serviceNames;
+    delete extraFields.serviceIds;
 
     const targetWorkerId = workerId && workerId !== 'any'
       ? workerId : Number(booking.workerId);
@@ -311,11 +349,10 @@ async function moveBooking(id, { date, time, workerId, branchId, force }, extraF
     }
     delete extraFields.branchId;
 
-    if (!force && !(await workerCanDoService(client, worker, service))) {
-      throw badRequest(`${worker.name} does not offer ${service.name}.`);
+    if (!force && !(await workerCanDoAllServices(client, worker, services))) {
+      throw badRequest(`${worker.name} does not offer all selected packages (${serviceNames}).`);
     }
 
-    const durationMin = service.durationMin;
     const endTime = addMinutes(time, durationMin);
     if (timeToMinutes(endTime) <= timeToMinutes(time)) {
       throw badRequest('That booking would run past midnight.');
@@ -338,12 +375,17 @@ async function moveBooking(id, { date, time, workerId, branchId, force }, extraF
       time,
       endTime,
       durationMin,
-      totalPrice: service.price,
-      currency: service.currency,
+      totalPrice,
+      currency: service.currency || booking.currency,
       cancelledAt: resultingStatus === 'cancelled' ? new Date() : null,
     });
+    if (explicitlyChangingServices) {
+      await repository.replaceBookingServices(client, id, services);
+    }
     await financeService.syncBookingFinance(client, {
-      ...updated, serviceName: service.name,
+      ...updated, serviceName: serviceNames, serviceNames,
+      serviceIds: services.map((item) => String(item.id ?? item.serviceId)),
+      services,
     });
   });
   return getBooking(id);
@@ -357,7 +399,7 @@ async function updateBooking(id, data) {
 
   const movesSlot = fields.date !== undefined || fields.time !== undefined
     || fields.workerId !== undefined || fields.serviceId !== undefined
-    || fields.branchId !== undefined;
+    || fields.serviceIds !== undefined || fields.branchId !== undefined;
 
   if (movesSlot) {
     const current = await getBooking(id);
@@ -435,5 +477,6 @@ module.exports = {
   createBooking, lookupBooking, cancelBookingByCode, listBookings, getBooking,
   changeStatus, moveBooking, updateBooking, deleteBooking,
   listBlockedSlots, createBlockedSlot, deleteBlockedSlot, workerCanDoService,
+  workerCanDoAllServices,
   resolveBookingBranch,
 };

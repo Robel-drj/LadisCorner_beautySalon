@@ -9,7 +9,8 @@ export interface WorkerRatingsOverview { ranking:WorkerRanking[]; totalRatings:n
 export interface GalleryItem { id:string; title:string; category:Category; imageUrl:string; caption:string; }
 export interface Review { id:string; name:string; area?:string; service:string; rating:number; text:string; }
 export type BookingStatus='pending'|'confirmed'|'cancelled'|'finished'|'no-show'|'released';
-export interface Booking { id:string; code:string; serviceId:string; workerId:string; serviceName?:string; workerName?:string; branchId?:string; branchName?:string; date:string; time:string; customerName:string; phone:string; status:BookingStatus; notes?:string; walkIn?:boolean; totalPrice?:number|null; financeEntryId?:string|null; paymentStatus?:FinanceStatus|null; paymentTotal?:number|null; amountPaid?:number|null; balanceDue?:number|null; refundDue?:number|null; }
+export interface BookingServiceItem { id:string; serviceId:string; name:string; category?:string; price:number; durationMin:number; }
+export interface Booking { id:string; code:string; serviceId:string; serviceIds?:string[]; services?:BookingServiceItem[]; serviceNames?:string; durationMin?:number; workerId:string; serviceName?:string; workerName?:string; branchId?:string; branchName?:string; date:string; time:string; customerName:string; phone:string; status:BookingStatus; notes?:string; walkIn?:boolean; totalPrice?:number|null; financeEntryId?:string|null; paymentStatus?:FinanceStatus|null; paymentTotal?:number|null; amountPaid?:number|null; balanceDue?:number|null; refundDue?:number|null; }
 export type FinanceEntryType='income'|'expense';
 export type FinanceStatus='expected'|'partial'|'paid'|'void'|'refund_due'|'refunded';
 export type PaymentMethod='Cash'|'Telebirr'|'Bank transfer'|'Card'|'Other';

@@ -49,3 +49,4 @@ Notes:
 - Finance: `finance_entries.booking_id` is unique, so a confirmed
   booking can never create duplicate income. `finance_payments` is the
   payment/refund ledger. No finance seed/demo rows are inserted.
+migrations/009_multi_package_booking.sql  booking_services snapshots for one-or-more packages per booking; backfills existing bookings

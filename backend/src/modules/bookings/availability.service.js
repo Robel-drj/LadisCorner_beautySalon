@@ -27,7 +27,43 @@ function canWorkerDoService(worker, service) {
  * has no overlapping held booking (pending/confirmed/finished) and no
  * overlapping blocked slot, and the slot's hour has not ended yet.
  */
-async function getAvailability({ date, workerId, serviceId, branchId }) {
+const PACKAGE_CATEGORIES = ['Bridal & Packages', 'Bridal'];
+const isPackageService = (service) => PACKAGE_CATEGORIES.includes(service?.category);
+
+function selectedServiceIds({ serviceId, serviceIds } = {}) {
+  const ids = serviceIds?.length ? serviceIds : (serviceId ? [serviceId] : []);
+  return [...new Set(ids.map(Number))];
+}
+
+async function resolveSelectedServices(ids, { owner = false, client } = {}) {
+  if (!ids.length) throw badRequest('Please choose a service or at least one package.');
+  if (new Set(ids).size !== ids.length) {
+    throw badRequest('The same package cannot be selected twice.');
+  }
+  const services = [];
+  for (const id of ids) {
+    // eslint-disable-next-line no-await-in-loop
+    const service = await servicesRepository.getServiceById(id, client);
+    if (!service) throw badRequest('Selected service does not exist.');
+    if (!service.active && !owner) throw badRequest('Selected service is not available.');
+    services.push(service);
+  }
+  if (services.length > 1 && !services.every(isPackageService)) {
+    throw badRequest('Only packages can be selected together. Please choose one normal service, or one or more packages.');
+  }
+  return services;
+}
+
+function serviceTotals(services) {
+  return {
+    totalPrice: services.reduce((sum, service) => sum + Number(service.price || 0), 0),
+    durationMin: services.reduce((sum, service) => sum + Number(service.durationMin || 0), 0),
+    serviceNames: services.map((service) => service.name).join(' + '),
+  };
+}
+
+async function getAvailability({ date, workerId, serviceId, serviceIds, branchId }) {
+  const requestedServiceIds = selectedServiceIds({ serviceId, serviceIds });
   const settings = await settingsService.getSettings();
   const base = {
     date,
@@ -36,7 +72,8 @@ async function getAvailability({ date, workerId, serviceId, branchId }) {
     slotMinutes: settings.slotMinutes,
     workerId: workerId === undefined ? 'any' : String(workerId),
     branchId: branchId === undefined ? null : String(branchId),
-    serviceId: serviceId === undefined ? null : String(serviceId),
+    serviceId: requestedServiceIds[0] ? String(requestedServiceIds[0]) : null,
+    serviceIds: requestedServiceIds.map(String),
   };
 
   if (branchId !== undefined) {
@@ -47,12 +84,10 @@ async function getAvailability({ date, workerId, serviceId, branchId }) {
     return { ...base, open: false, durationMin: settings.slotMinutes, slots: [] };
   }
 
-  let service = null;
-  if (serviceId !== undefined) {
-    service = await servicesRepository.getServiceById(serviceId);
-    if (!service || !service.active) throw badRequest('Selected service is not available.');
-  }
-  const durationMin = service ? service.durationMin : settings.slotMinutes;
+  const services = requestedServiceIds.length
+    ? await resolveSelectedServices(requestedServiceIds) : [];
+  const { durationMin: selectedDuration, totalPrice } = serviceTotals(services);
+  const durationMin = services.length ? selectedDuration : settings.slotMinutes;
 
   let workers = await workersRepository.listWorkers();
   if (branchId !== undefined) {
@@ -62,7 +97,9 @@ async function getAvailability({ date, workerId, serviceId, branchId }) {
     workers = workers.filter((worker) => String(worker.id) === String(workerId));
     if (workers.length === 0) throw badRequest('Selected worker is not available.');
   }
-  workers = workers.filter((worker) => canWorkerDoService(worker, service));
+  workers = workers.filter((worker) => services.every(
+    (service) => canWorkerDoService(worker, service),
+  ));
 
   const [bookings, blockedSlots] = await Promise.all([
     repository.listActiveBookingsForDate(date),
@@ -92,7 +129,10 @@ async function getAvailability({ date, workerId, serviceId, branchId }) {
     return { ...slot, available: availableWorkerIds.length > 0, availableWorkerIds };
   });
 
-  return { ...base, open: true, durationMin, slots };
+  return { ...base, open: true, durationMin, totalPrice, slots };
 }
 
-module.exports = { getAvailability, canWorkerDoService };
+module.exports = {
+  getAvailability, canWorkerDoService, isPackageService,
+  selectedServiceIds, resolveSelectedServices, serviceTotals,
+};

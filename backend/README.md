@@ -148,3 +148,4 @@ edits keep an audit trail. Money is PostgreSQL `NUMERIC(14,2)` and
 totals are summed in cents. Migration 008 backfills existing
 confirmed/finished bookings once as unpaid; released bookings are not
 backfilled because prior confirmation cannot be proven.
+Multi-package booking: `POST /api/bookings` and walk-in accept `serviceIds: [15,18]` (single `serviceId` still works). Only packages may be combined; duplicates/empty selections are rejected. Availability accepts `?serviceIds=15,18` or repeated `serviceIds` params. Responses include `serviceIds`, `services[]` snapshots, combined `serviceNames`, `totalPrice`, and `durationMin`. Owner PATCH with `serviceIds` replaces packages; a plain move preserves snapshots/total.

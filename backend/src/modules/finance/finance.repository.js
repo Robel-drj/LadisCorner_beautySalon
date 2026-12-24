@@ -13,7 +13,11 @@ const ENTRY_COLUMNS = `
   e.full_refund_due AS "fullRefundDue", e.status, e.payment_method AS "paymentMethod", e.payment_date AS "paymentDate",
   e.counterparty, e.reference, e.note,
   e.created_at AS "createdAt", e.updated_at AS "updatedAt",
-  s.name AS "serviceName", br.name AS "branchName", w.name AS "workerName",
+  COALESCE(
+    (SELECT string_agg(bs.service_name, ' + ' ORDER BY bs.sort_order, bs.id)
+       FROM booking_services bs WHERE bs.booking_id = e.booking_id),
+    s.name) AS "serviceName",
+  br.name AS "branchName", w.name AS "workerName",
   b.booking_code AS "bookingCode", b.status AS "bookingStatus",
   b.customer_name AS "bookingCustomer", b.customer_phone AS "bookingPhone",
   b.start_time::text AS "bookingTime"`;
@@ -79,7 +83,8 @@ function filterSql(filters = {}, alias = 'e', dateField = 'entry_date') {
     const p = `$${params.length}`;
     conditions.push(`(${alias}.category ILIKE ${p} OR ${alias}.counterparty ILIKE ${p}
       OR ${alias}.reference ILIKE ${p} OR ${alias}.note ILIKE ${p}
-      OR COALESCE(s.name,'') ILIKE ${p} OR COALESCE(w.name,'') ILIKE ${p}
+      OR COALESCE(s.name,'') ILIKE ${p}
+      OR EXISTS (SELECT 1 FROM booking_services bs WHERE bs.booking_id = e.booking_id AND bs.service_name ILIKE ${p}) OR COALESCE(w.name,'') ILIKE ${p}
       OR COALESCE(br.name,'') ILIKE ${p} OR COALESCE(b.booking_code,'') ILIKE ${p}
       OR COALESCE(b.customer_name,'') ILIKE ${p})`);
   }
@@ -190,7 +195,11 @@ async function listPayments(filters = {}, db = { query }) {
     `SELECT ${PAYMENT_COLUMNS}, e.entry_type AS "entryType", e.category,
             e.branch_id AS "branchId", e.worker_id AS "workerId",
             e.service_id AS "serviceId", e.booking_id AS "bookingId",
-            s.name AS "serviceName", br.name AS "branchName", w.name AS "workerName"
+            COALESCE(
+              (SELECT string_agg(bs.service_name, ' + ' ORDER BY bs.sort_order, bs.id)
+                 FROM booking_services bs WHERE bs.booking_id = e.booking_id),
+              s.name) AS "serviceName",
+            br.name AS "branchName", w.name AS "workerName"
        FROM finance_payments p
        JOIN finance_entries e ON e.id = p.entry_id
        LEFT JOIN services s ON s.id = e.service_id

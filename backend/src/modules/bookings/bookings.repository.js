@@ -16,7 +16,33 @@ const COLUMNS = `
   created_at AS "createdAt", updated_at AS "updatedAt", cancelled_at AS "cancelledAt"`;
 
 const SELECT_COLUMNS = `${COLUMNS},
-  (SELECT s.name FROM services s WHERE s.id = bookings.service_id) AS "serviceName",
+  COALESCE(
+    (SELECT string_agg(bs.service_name, ' + ' ORDER BY bs.sort_order, bs.id)
+       FROM booking_services bs WHERE bs.booking_id = bookings.id),
+    (SELECT s.name FROM services s WHERE s.id = bookings.service_id)
+  ) AS "serviceName",
+  COALESCE(
+    (SELECT string_agg(bs.service_name, ' + ' ORDER BY bs.sort_order, bs.id)
+       FROM booking_services bs WHERE bs.booking_id = bookings.id),
+    (SELECT s.name FROM services s WHERE s.id = bookings.service_id)
+  ) AS "serviceNames",
+  COALESCE(
+    (SELECT array_agg(bs.service_id ORDER BY bs.sort_order, bs.id)
+       FROM booking_services bs WHERE bs.booking_id = bookings.id),
+    ARRAY[bookings.service_id]
+  ) AS "serviceIds",
+  COALESCE(
+    (SELECT jsonb_agg(jsonb_build_object(
+              'id', bs.service_id::text,
+              'serviceId', bs.service_id::text,
+              'name', bs.service_name,
+              'category', bs.category,
+              'price', bs.price,
+              'durationMin', bs.duration_minutes
+            ) ORDER BY bs.sort_order, bs.id)
+       FROM booking_services bs WHERE bs.booking_id = bookings.id),
+    '[]'::jsonb
+  ) AS services,
   (SELECT w.name FROM workers w WHERE w.id = bookings.worker_id) AS "workerName",
   (SELECT b.name FROM branches b WHERE b.id = bookings.branch_id) AS "branchName",
   (SELECT f.id FROM finance_entries f WHERE f.booking_id = bookings.id) AS "financeEntryId",
@@ -43,10 +69,24 @@ const FIELD_MAP = {
 
 function serialize(row) {
   if (!row) return null;
+  const services = Array.isArray(row.services) ? row.services.map((item) => ({
+    ...item,
+    id: idToString(item.id ?? item.serviceId),
+    serviceId: idToString(item.serviceId ?? item.id),
+    price: Number(item.price || 0),
+    durationMin: Number(item.durationMin || 0),
+  })) : [];
+  const serviceIds = Array.isArray(row.serviceIds) && row.serviceIds.length
+    ? row.serviceIds.map((id) => idToString(id)).filter(Boolean)
+    : (services.length ? services.map((item) => item.serviceId)
+      : [idToString(row.serviceId)].filter(Boolean));
   return {
     ...row,
     id: idToString(row.id),
     serviceId: idToString(row.serviceId),
+    serviceIds,
+    services,
+    serviceNames: row.serviceNames || row.serviceName || null,
     workerId: idToString(row.workerId),
     branchId: idToString(row.branchId),
     branchName: row.branchName ?? null,
@@ -73,7 +113,12 @@ async function listBookings(filters = {}) {
   if (filters.status) add('status =', filters.status);
   if (filters.workerId && filters.workerId !== 'any') add('worker_id =', filters.workerId);
   if (filters.branchId) add('branch_id =', filters.branchId);
-  if (filters.serviceId) add('service_id =', filters.serviceId);
+  if (filters.serviceId) {
+    params.push(filters.serviceId);
+    conditions.push(`(service_id = $${params.length} OR EXISTS (
+      SELECT 1 FROM booking_services bs
+       WHERE bs.booking_id = bookings.id AND bs.service_id = $${params.length}))`);
+  }
   if (filters.q) {
     params.push(`%${filters.q}%`);
     conditions.push(`(customer_name ILIKE $${params.length}
@@ -111,6 +156,40 @@ async function insertBooking(client, data) {
 async function updateBooking(client, id, data) {
   const row = await updateRowById(client, 'bookings', id, FIELD_MAP, data, COLUMNS);
   return serialize(row);
+}
+
+async function listBookingServices(bookingId, db = { query }) {
+  const { rows } = await db.query(
+    `SELECT service_id AS "serviceId", service_name AS name, category,
+            price, duration_minutes AS "durationMin", sort_order AS "sortOrder"
+       FROM booking_services WHERE booking_id = $1
+      ORDER BY sort_order, id`,
+    [bookingId],
+  );
+  return rows.map((row) => ({
+    ...row,
+    id: idToString(row.serviceId),
+    serviceId: idToString(row.serviceId),
+    price: Number(row.price || 0),
+    durationMin: Number(row.durationMin || 0),
+  }));
+}
+
+async function replaceBookingServices(client, bookingId, services) {
+  await client.query('DELETE FROM booking_services WHERE booking_id = $1', [bookingId]);
+  for (const [index, service] of services.entries()) {
+    // eslint-disable-next-line no-await-in-loop
+    await client.query(
+      `INSERT INTO booking_services (
+         booking_id, service_id, service_name, category, price,
+         duration_minutes, sort_order)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [bookingId, Number(service.id ?? service.serviceId), service.name,
+        service.category || '', Number(service.price || 0),
+        Number(service.durationMin), index],
+    );
+  }
+  return listBookingServices(bookingId, client);
 }
 
 async function deleteBooking(id, db = { query }) {
@@ -256,7 +335,8 @@ async function deleteBlockedSlot(id) {
 
 module.exports = {
   serialize, listBookings, getBookingById, getBookingByCode, insertBooking,
-  updateBooking, deleteBooking, lockBooking, lockWorker, lockActiveWorkers,
+  updateBooking, listBookingServices, replaceBookingServices,
+  deleteBooking, lockBooking, lockWorker, lockActiveWorkers,
   workerServiceIds, findOverlappingBookings, findOverlappingBlockedSlots,
   listActiveBookingsForDate, listBlockedSlots, listBlockedSlotsForDate,
   createBlockedSlot, deleteBlockedSlot,

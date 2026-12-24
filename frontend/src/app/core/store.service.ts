@@ -309,10 +309,27 @@ export class StoreService {
 
   private normBooking(x: any, fallback?: Partial<Booking>): Booking {
     const b = { ...fallback, ...x };
+    const services = Array.isArray(b.services) ? b.services.map((item: any) => ({
+      ...item,
+      id: String(item.id ?? item.serviceId ?? ''),
+      serviceId: String(item.serviceId ?? item.id ?? ''),
+      name: String(item.name ?? ''),
+      price: Number(item.price || 0),
+      durationMin: Number(item.durationMin || 0),
+    })) : undefined;
+    const serviceIds = Array.isArray(b.serviceIds) && b.serviceIds.length
+      ? b.serviceIds.map((id: any) => String(id))
+      : (services?.length ? services.map((item: any) => item.serviceId)
+        : (b.serviceId ? [String(b.serviceId)] : []));
     return {
       ...b,
       id: String(b.id ?? ''), code: String(b.code ?? ''),
-      serviceId: String(b.serviceId ?? ''), workerId: String(b.workerId ?? 'any'),
+      serviceId: String(b.serviceId ?? serviceIds[0] ?? ''),
+      serviceIds, services,
+      serviceNames: b.serviceNames || b.serviceName || services?.map((i: any) => i.name).join(' + '),
+      durationMin: b.durationMin == null ? undefined : Number(b.durationMin),
+      totalPrice: b.totalPrice == null ? b.totalPrice : Number(b.totalPrice),
+      workerId: String(b.workerId ?? 'any'),
       branchId: b.branchId != null && b.branchId !== '' ? String(b.branchId) : undefined,
       branchName: b.branchName ? String(b.branchName) : undefined,
       date: String(b.date ?? '').slice(0, 10), time: String(b.time ?? '').slice(0, 5),
@@ -555,6 +572,19 @@ export class StoreService {
     return 'Closed now';
   }
   serviceName(id: string): string { return this.services().find((s) => s.id === id)?.name ?? 'Service'; }
+  /** All selected packages for a booking, e.g. "Bride + Weekend glow". */
+  bookingServiceLabel(b: Booking): string {
+    if (b.serviceNames) return b.serviceNames;
+    if (b.services?.length) return b.services.map((s) => s.name).join(' + ');
+    if (b.serviceIds?.length) return b.serviceIds.map((id) => this.serviceName(id)).join(' + ');
+    return b.serviceName || this.serviceName(b.serviceId);
+  }
+  bookingTotalPrice(b: Booking): number {
+    if (b.totalPrice != null) return Number(b.totalPrice);
+    if (b.services?.length) return b.services.reduce((sum, s) => sum + Number(s.price || 0), 0);
+    return (b.serviceIds?.length ? b.serviceIds : [b.serviceId])
+      .reduce((sum, id) => sum + (this.services().find((s) => s.id === id)?.price || 0), 0);
+  }
   workerName(id: string): string {
     return id === 'any' ? 'Any available' : this.workers().find((w) => w.id === id)?.name ?? 'Stylist';
   }
@@ -578,12 +608,15 @@ export class StoreService {
    * API is unreachable or ids are not database ids, so the form can fall
    * back to local rules instead of disabling every time.
    */
-  async getAvailability(date: string, workerId: string, serviceId: string, branchId?: string):
+  async getAvailability(date: string, workerId: string,
+      serviceId: string | string[], branchId?: string):
       Promise<{ time: string; available: boolean }[] | null> {
-    if (!/^\d+$/.test(serviceId)) return null;
+    const serviceIds = (Array.isArray(serviceId) ? serviceId : [serviceId])
+      .filter((id) => /^\d+$/.test(String(id))).map(String);
+    if (!serviceIds.length) return null;
     if (workerId !== 'any' && !/^\d+$/.test(workerId)) return null;
     try {
-      const q = new URLSearchParams({ date, workerId, serviceId });
+      const q = new URLSearchParams({ date, workerId, serviceIds: serviceIds.join(',') });
       // 'First available' must mean first available AT THIS BRANCH.
       if (branchId && /^\d+$/.test(branchId)) q.set('branchId', branchId);
       const res = await firstValueFrom(
