@@ -2,7 +2,7 @@ import { Component, effect, OnDestroy, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { StoreService } from '../../core/store.service';
-import { Booking, CATEGORIES, Service } from '../../core/models';
+import { Booking, CATEGORIES, Category, Service } from '../../core/models';
 import { canWorkerDoAllServices, formatDuration, selectedServiceTotals, workerAvailableForSlot } from './booking-logic';
 import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, formatBothCalendars, formatBothTimes, formatEthiopian, formatEthiopianTime, formatEuropean, formatEuropeanTime, gregorianIsoToEthiopian } from '../../core/ethiopian-calendar';
 @Component({selector:'app-booking',standalone:true,imports:[FormsModule],template:`
@@ -23,30 +23,23 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 @if(noCapableMessage()){<p class="error">{{noCapableMessage()}}</p>@if(branchWithCapable();as alt){<p><button type="button" class="btn ghost" (click)="chooseBranch(alt.id)">Book at {{alt.name}} instead</button></p>}}</div>
 <div><label>Your name</label><input name="name" [(ngModel)]="name" required placeholder="Your full name"></div>
 <div><label>Phone number</label><input name="phone" [(ngModel)]="phone" required inputmode="tel" placeholder="Phone number"></div>
-<div class="servicedd-wrap"><label>Service or packages</label>
+<div class="servicedd-wrap"><label>Services or packages — choose one or more</label>
 <button type="button" class="servicedd" [class.open]="dropdownOpen()" aria-haspopup="true" [attr.aria-expanded]="dropdownOpen()" (click)="toggleDropdown()">
 <span class="ddtext">{{dropdownText()}}</span><span class="ddchevron" aria-hidden="true"></span></button>
-@if(dropdownOpen()){<div class="ddpanel" role="group" aria-label="Choose packages or a service">
+@if(dropdownOpen()){<div class="ddpanel" role="group" aria-label="Choose one or more services or packages">
 <div class="ddscroll">
-<div class="ddhead">Packages — choose one or more</div>
-@for(pkg of packages();track pkg.id){<label class="ddrow" [class.on]="isPackageSelected(pkg.id)">
-<input type="checkbox" [name]="'package-'+pkg.id" [checked]="isPackageSelected(pkg.id)" (change)="togglePackage(pkg.id,$any($event.target).checked)">
-<span class="ddmain"><strong>{{pkg.name}}</strong><span>{{durationLabel(pkg.durationMin)}}</span></span>
-<strong class="ddprice">{{pkg.price.toLocaleString()}} birr</strong>
-@if(isPackageSelected(pkg.id)){<span class="selectedmark" aria-label="Selected">✓</span>}
-</label>}
-@for(c of normalCategories;track c){@if(byCat(c).length){<div class="ddhead">{{c}}</div>
-@for(svc of byCat(c);track svc.id){<button type="button" class="ddrow svcrow" [class.on]="!packageMode&&serviceId===svc.id" (click)="chooseService(svc.id)">
-<span class="ddradio" [class.on]="!packageMode&&serviceId===svc.id" aria-hidden="true"></span>
-<span class="ddmain"><strong>{{svc.name}}</strong><span>{{durationLabel(svc.durationMin)}}</span></span>
+@for(c of dropdownCategories;track c){@if(byCat(c).length){<div class="ddhead">{{c==='Bridal & Packages'?'Packages':c}} — choose one or more</div>
+@for(svc of byCat(c);track svc.id){<label class="ddrow" [class.on]="isSelected(svc.id)">
+<input type="checkbox" [name]="'service-'+svc.id" [checked]="isSelected(svc.id)" (change)="toggleService(svc.id,$any($event.target).checked)">
+<span class="ddmain"><strong>{{svc.name}}</strong><span>{{svc.category}} · {{durationLabel(svc.durationMin)}}</span></span>
 <strong class="ddprice">{{svc.price.toLocaleString()}} birr</strong>
-</button>}}}
+@if(isSelected(svc.id)){<span class="selectedmark" aria-label="Selected">✓</span>}
+</label>}}}
 </div>
 <div class="ddfooter" aria-live="polite">
-@if(packageMode){<strong>Selected packages</strong>
-@if(selectedServices().length){<ul class="selectedlist">@for(pkg of selectedServices();track pkg.id){<li><span>✓ {{pkg.name}}</span><strong>{{pkg.price.toLocaleString()}} birr</strong></li>}</ul>}
-@else{<p class="error">Please tick at least one package above.</p>}}
-@else{<strong>Selected:</strong> {{selectedLabel()||'Nothing yet'}}}
+<strong>Selected services</strong>
+@if(selectedServices().length){<ul class="selectedlist">@for(svc of selectedServices();track svc.id){<li><span>✓ {{svc.name}} <span class="muted">({{svc.category}})</span></span><strong>{{svc.price.toLocaleString()}} birr</strong></li>}</ul>}
+@else{<p class="error">Please tick at least one service or package above.</p>}
 <div class="totalline"><span>Total price</span><strong>{{totalPrice().toLocaleString()}} birr</strong></div>
 <div class="muted">Total time: {{durationLabel(totalDuration())}}</div>
 <button type="button" class="btn dddone" (click)="closeDropdown()">Done</button>
@@ -56,10 +49,9 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 <div><label>Who do you want?</label><select name="worker" [(ngModel)]="workerId" [disabled]="!branchId" (ngModelChange)="workerId=$event;time='';refreshAvailability()"><option value="any">{{branchId?'First available at this branch':'Choose a branch first'}}</option>
 @for(w of capableWorkers();track w.id){<option [value]="w.id">{{w.name}} — {{w.role}}@if(w.days?.length){ ({{days(w.days)}})}</option>}</select></div>
 <div class="full summary selectedsummary" aria-live="polite">
-@if(packageMode){<strong>Selected packages</strong>
-@if(selectedServices().length){<ul class="selectedlist">@for(pkg of selectedServices();track pkg.id){<li><span>✓ {{pkg.name}}</span><strong>{{pkg.price.toLocaleString()}} birr</strong></li>}</ul>}
-@else{<p class="error">Please tick at least one package in the dropdown above.</p>}}
-@else{<strong>Selected:</strong> {{selectedLabel()||'Nothing yet'}}<br>}
+<strong>Selected services</strong>
+@if(selectedServices().length){<ul class="selectedlist">@for(svc of selectedServices();track svc.id){<li><span>✓ {{svc.name}} <span class="muted">({{svc.category}})</span></span><strong>{{svc.price.toLocaleString()}} birr</strong></li>}</ul>}
+@else{<p class="error">Please tick at least one service or package in the dropdown above.</p>}
 <div class="totalline"><span>Total price</span><strong>{{totalPrice().toLocaleString()}} birr</strong></div>
 <div class="muted">Total time: {{durationLabel(totalDuration())}}</div></div>
 <div class="full"><label>Day — choose your calendar</label>
@@ -117,13 +109,13 @@ styles:[`.bookcard{padding:24px;box-shadow:0 12px 32px rgba(69,50,39,.10)}@media
 .code{font-size:22px;color:var(--accent)}.error{color:#b3261e;font-weight:600}.ok{color:#176b2c;font-weight:600}.cancelbox{background:var(--surface-alt);border-radius:16px;padding:24px;margin-top:24px}.upcoming{padding:14px 18px}.caltoggle{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.ethgrid{display:grid;grid-template-columns:1fr 2fr 1fr;gap:12px}@media(max-width:560px){.ethgrid{grid-template-columns:1fr 1fr}.ethgrid>div:last-child{grid-column:span 2}}@media(max-width:767px){.bookcard{padding:18px;border-radius:18px}.cancelbox{padding:18px}.caltoggle .chip{flex:1}.slots{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.slots .chip{width:100%;padding:10px 6px}.upcoming{padding:14px}.upcoming .row{align-items:flex-start}.code{font-size:20px;overflow-wrap:anywhere}}@media(max-width:767px){.ddpanel{max-height:68vh}.servicedd{font-size:16px;padding:12px 14px}}@media(max-width:380px){.slots{grid-template-columns:repeat(2,minmax(0,1fr))}}`]})
 export class BookingComponent implements OnDestroy{
  categories=CATEGORIES;
- normalCategories=CATEGORIES.filter(c=>c!=='Bridal & Packages');
+ dropdownCategories:Category[]=['Bridal & Packages','Hair','Makeup','Nails'];
  // Salon timezone, NOT the visitor's browser timezone: a browser set to
  // another country (e.g. late-night PST) must not make every salon time
  // look "already past" when it is still morning in Addis Ababa.
  private salonNow(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Addis_Ababa',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date());const g=(t:string)=>p.find(x=>x.type===t)?.value??'';return{date:`${g('year')}-${g('month')}-${g('day')}`,minutes:(Number(g('hour'))%24)*60+Number(g('minute'))};}
  today=this.salonNow().date;
- serviceId='';packageMode=false;packageIds:string[]=[];workerId='any';branchId='';date=this.today;time='';name='';phone='';notes='';
+ serviceId='';selectedIds:string[]=[];workerId='any';branchId='';date=this.today;time='';name='';phone='';notes='';
  calendar:'ethiopian'|'european'='ethiopian';
  ethMonths=ETHIOPIAN_MONTHS;
  private ethToday=gregorianIsoToEthiopian(this.today)??{year:2019,month:1,day:1};
@@ -136,14 +128,14 @@ export class BookingComponent implements OnDestroy{
  private availabilitySeq=0;
  private onDocumentClick=(e:Event)=>{if(this.dropdownOpen()&&!(e.target as HTMLElement)?.closest?.('.servicedd-wrap'))this.closeDropdown();};
  private onDocumentKeydown=(e:KeyboardEvent)=>{if(e.key==='Escape')this.closeDropdown();};
- private prefill=()=>{const s=localStorage.getItem('book-service');this.packageMode=false;this.packageIds=[];const w=localStorage.getItem('book-worker');const br=localStorage.getItem('book-branch');if(s)this.serviceId=s;if(br)this.branchId=this.store.resolveBranchId(br);if(w){this.workerId=w;this.syncBranchFromWorker();}else if(br){this.workerId='any';}this.time='';this.syncPackagePrefill();this.ensureWorkerValid();this.refreshAvailability();};
+ private prefill=()=>{const s=localStorage.getItem('book-service');this.selectedIds=[];const w=localStorage.getItem('book-worker');const br=localStorage.getItem('book-branch');if(s){this.serviceId=s;this.selectedIds=[s];}if(br)this.branchId=this.store.resolveBranchId(br);if(w){this.workerId=w;this.syncBranchFromWorker();}else if(br){this.workerId='any';}this.time='';this.ensureWorkerValid();this.refreshAvailability();};
  constructor(public store:StoreService,route:ActivatedRoute){
-  this.serviceId=route.snapshot.queryParamMap.get('service')??localStorage.getItem('book-service')??'';
+  this.serviceId=route.snapshot.queryParamMap.get('service')??localStorage.getItem('book-service')??'';this.selectedIds=this.serviceId?[this.serviceId]:[];
   this.workerId=route.snapshot.queryParamMap.get('worker')??localStorage.getItem('book-worker')??'any';
   this.branchId=this.store.resolveBranchId(route.snapshot.queryParamMap.get('branch')??localStorage.getItem('book-branch'));
   this.syncBranchFromWorker();
   window.addEventListener('book-prefill',this.prefill);document.addEventListener('click',this.onDocumentClick);document.addEventListener('keydown',this.onDocumentKeydown);void this.store.refreshMyBookings();
-  setTimeout(()=>{if(!this.serviceId){const first=this.store.services().find(s=>s.active&&s.category!=='Bridal & Packages')??this.store.services()[0];if(first)this.applyServiceSelection(first.id);}this.syncPackagePrefill();this.refreshAvailability();},0);
+  setTimeout(()=>{if(!this.selectedIds.length){const first=this.store.services().find(s=>s.active&&s.category!=='Bridal & Packages')??this.store.services()[0];if(first)this.applyServiceSelection(first.id);}this.refreshAvailability();},0);
   // Branches/workers may arrive after this form opens (placeholders are
   // replaced by real records): keep the chosen branch/worker valid.
   effect(()=>{const branches=this.store.activeBranches();const workers=this.store.workers();const services=this.store.services();
@@ -161,9 +153,8 @@ export class BookingComponent implements OnDestroy{
      // Worker was pre-chosen (Book with X): follow her branch.
      this.branchId=w.branchId;this.time='';later();}
    }
-   // Saved/pre-chosen worker who cannot do the selected package at
+   // Saved/pre-chosen worker who cannot do the selected services at
    // this branch: reset to First available once real data has loaded.
-   if(services.length&&this.syncPackagePrefill())later();
    if(workers.length&&services.length&&this.branchId&&this.selectedServiceIds().length
      &&this.ensureWorkerValid())later();
   });
@@ -212,29 +203,15 @@ export class BookingComponent implements OnDestroy{
  private service(){return this.selectedServices()[0];}
  packages(){return this.byCat('Bridal & Packages');}
  selectedServices():Service[]{
-  const ids=this.packageMode?this.packageIds:(this.serviceId?[this.serviceId]:[]);
-  return ids.map(id=>this.store.services().find(s=>s.id===id&&s.active)).filter((s):s is Service=>!!s);
+  return this.selectedIds.map(id=>this.store.services().find(s=>s.id===id&&s.active)).filter((s):s is Service=>!!s);
  }
  selectedServiceIds(){return this.selectedServices().map(s=>s.id);}
  selectedLabel(){return selectedServiceTotals(this.selectedServices()).label;}
  totalPrice(){return selectedServiceTotals(this.selectedServices()).totalPrice;}
  totalDuration(){return selectedServiceTotals(this.selectedServices()).durationMin;}
- isPackageSelected(id:string){return this.packageIds.includes(id);}
- private syncPackagePrefill(){
-  if(this.packageMode||!this.serviceId)return false;
-  const svc=this.store.services().find(s=>s.id===this.serviceId);
-  if(svc?.category!=='Bridal & Packages')return false;
-  this.packageMode=true;this.packageIds=[svc.id];this.time='';
-  this.ensureWorkerValid();
-  return true;
- }
+ isSelected(id:string){return this.selectedIds.includes(id);}
  private applyServiceSelection(id:string){
-  const svc=this.store.services().find(s=>s.id===id);
-  if(svc?.category==='Bridal & Packages'){
-   this.packageMode=true;this.packageIds=[id];this.serviceId=id;
-  }else{
-   this.packageMode=false;this.packageIds=[];this.serviceId=id;
-  }
+  this.selectedIds=[id];this.serviceId=id;
  }
  /** Workers at a branch who can do the selected service/package.
   * Mirrors the backend: linked serviceIds first, specialties fallback. */
@@ -269,33 +246,22 @@ export class BookingComponent implements OnDestroy{
  }
  toggleDropdown(){this.dropdownOpen.update(v=>!v);}
  closeDropdown(){this.dropdownOpen.set(false);}
- /** Closed dropdown field text: selected service, or the ticked
-  * package names with their combined total price. */
+ /** Closed dropdown field text: selected names/count + total. */
  dropdownText(){
-  if(this.packageMode){
-   const names=this.selectedServices().map(s=>s.name).join(' + ');
-   return names?`${names} — ${this.totalPrice().toLocaleString()} birr`
-               :'Choose one or more packages';
-  }
-  const svc=this.selectedServices()[0];
-  return svc?`${svc.name} — ${svc.price.toLocaleString()} birr`
-            :'Choose a service or packages';
+  const selected=this.selectedServices();
+  if(!selected.length)return 'Choose one or more services or packages';
+  const names=selected.length<=2?selected.map(s=>s.name).join(' + ')
+    :`${selected.length} selected`;
+  return `${names} — ${this.totalPrice().toLocaleString()} birr`;
  }
- /** Picking a Hair/Makeup/Nails row clears any ticked packages and
-  * closes the panel. Ticking packages keeps the panel open. */
- chooseService(id:string){
+ /** Every Hair/Makeup/Nails/package row is a checkbox; ticking keeps
+  * the panel open so several categories can be combined. */
+ toggleService(id:string,checked:boolean){
   this.time='';
-  this.applyServiceSelection(id);
-  this.closeDropdown();
-  this.ensureWorkerValid();
-  this.refreshAvailability();
- }
- togglePackage(id:string,checked:boolean){
-  this.packageMode=true;this.time='';
-  this.packageIds=checked
-    ? [...new Set([...this.packageIds,id])]
-    : this.packageIds.filter(x=>x!==id);
-  this.serviceId=this.packageIds[0]??'';
+  this.selectedIds=checked
+    ? [...new Set([...this.selectedIds,id])]
+    : this.selectedIds.filter(x=>x!==id);
+  this.serviceId=this.selectedIds[0]??'';
   this.ensureWorkerValid();
   this.refreshAvailability();
  }
@@ -320,7 +286,7 @@ export class BookingComponent implements OnDestroy{
   const settings=this.store.settings();
   if(settings.openDays?.length&&!settings.openDays.includes(day))return true;
   // Saved salon hours (Mon-Sat from settings, Sunday from the
-  // owner-editable Sunday hours). A long package must also FINISH
+  // owner-editable Sunday hours). A combined booking must also FINISH
   // before closing, so late starts are disabled.
   const {open,close}=this.store.hoursForDay(day,settings);
   const dur=this.totalDuration()||60;
@@ -340,13 +306,13 @@ export class BookingComponent implements OnDestroy{
  noTimesMessage(){
   if(!this.branchId)return 'Choose your branch above first, then pick a time.';
   if(this.noCapableMessage())return this.noCapableMessage();
-  if(this.packageMode&&!this.packageIds.length)return 'Please choose at least one package.';
+  if(!this.selectedIds.length)return 'Please choose at least one service or package.';
   if(!this.date||!this.selectedServiceIds().length)return '';
   if(this.displaySlots().some(t=>!this.slotDisabled(t)))return '';
   const svc=this.service();
   if(this.workerId!=='any'&&this.capableWorkers().every(w=>w.id!==this.workerId)){
    const w=this.store.workers().find(x=>x.id===this.workerId);
-   return `${w?.name??'That worker'} does not do all selected packages (${this.selectedLabel()||svc?.name||'this service'}). Please choose another worker, or “First available”.`;
+   return `${w?.name??'That worker'} does not do all selected services (${this.selectedLabel()||svc?.name||'this service'}). Please choose another worker, or “First available”.`;
   }
   const now=this.salonNow();
   if(this.date===now.date)return 'No times are left today for this service. Please choose tomorrow or another day.';
@@ -374,8 +340,7 @@ export class BookingComponent implements OnDestroy{
    this.workerId='any';this.time='';
    return this.error.set('That worker is at the other branch. Please choose a worker at this branch and pick a time again.');
   }
-  if(this.packageMode&&!this.packageIds.length)return this.error.set('Please choose at least one package.');
-  if(!this.selectedServiceIds().length)return this.error.set('Please choose a service.');
+  if(!this.selectedServiceIds().length)return this.error.set('Please choose at least one service or package.');
   if(!this.time||this.slotDisabled(this.time))return this.error.set('Please choose an available time.');
   if(this.name.trim().length<2)return this.error.set('Please enter your name.');
   if(!/^(\+251|0)?[79]\d{8}$/.test(this.phone.replace(/[\s-]/g,'')))return this.error.set('Please enter a valid Ethiopian phone number.');

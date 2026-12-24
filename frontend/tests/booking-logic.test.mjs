@@ -95,3 +95,20 @@ test('combined 6-hour package last start is 14:00 for 08:00-20:00 salon', () => 
   assert.equal(workerAvailableForSlot({}, { ...slot, time: '14:00' }), true);
   assert.equal(workerAvailableForSlot({}, { ...slot, time: '15:00' }), false);
 });
+
+test('cross-category multi-select totals Hair + Makeup + Nails + package', () => {
+  const selected = [
+    { id: '5', name: 'Hair colour', category: 'Hair', price: 2200, durationMin: 90 },
+    { id: '7', name: 'Party makeup', category: 'Makeup', price: 1800, durationMin: 60 },
+    { id: '11', name: 'Gel polish', category: 'Nails', price: 800, durationMin: 45 },
+    { id: '18', name: 'Weekend glow package', category: 'Bridal & Packages', price: 2400, durationMin: 120 },
+  ];
+  const totals = selectedServiceTotals(selected);
+  assert.equal(totals.totalPrice, 7200);
+  assert.equal(totals.durationMin, 315);
+  assert.equal(formatDuration(totals.durationMin), '5h 15m');
+  assert.equal(canWorkerDoAllServices(
+    { specialties: ['Hair', 'Makeup', 'Nails'], serviceIds: ['18'] }, selected), true);
+  assert.equal(canWorkerDoAllServices(
+    { specialties: ['Hair', 'Makeup'], serviceIds: ['18'] }, selected), false);
+});

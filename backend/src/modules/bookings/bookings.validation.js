@@ -17,16 +17,16 @@ const serviceIdInput = z.coerce.number().int().positive();
 
 /** serviceIds accepts [15,18], ["15","18"], "15,18", or repeated query
  * params (which Express/zod sees as an array). Duplicates are rejected
- * here so one package can never be charged twice. */
+ * here so one service can never be charged twice. */
 const serviceIdsInput = z.preprocess((value) => {
   if (typeof value === 'string') {
     return value.split(',').map((part) => part.trim()).filter(Boolean);
   }
   return value;
-}, z.array(serviceIdInput).min(1, 'Choose at least one package.')
-  .max(20, 'Too many packages selected.')
+}, z.array(serviceIdInput).min(1, 'Choose at least one service or package.')
+  .max(20, 'Too many services selected.')
   .refine((ids) => new Set(ids).size === ids.length,
-    'The same package cannot be selected twice.'));
+    'The same service cannot be selected twice.'));
 
 function normalizeServiceSelection(data) {
   const serviceIds = data.serviceIds?.length
@@ -59,13 +59,13 @@ const createBookingSchema = z.object({
   force: z.boolean().optional(), // owner only: book despite a blocked slot / specialty
 }).refine((data) => !data.serviceId || !data.serviceIds
   || data.serviceIds.includes(data.serviceId), {
-  message: 'serviceId must be one of the selected packages.', path: ['serviceId'],
+  message: 'serviceId must be one of the selected services.', path: ['serviceId'],
 }).transform((data) => normalizeServiceSelection({
   ...data,
   customerName: data.customerName || data.name,
   phone: data.phone || data.customerPhone,
 })).refine((data) => Boolean(data.serviceIds?.length), {
-  message: 'Please choose a service or at least one package.', path: ['serviceIds'],
+  message: 'Please choose at least one service or package.', path: ['serviceIds'],
 }).refine((data) => Boolean(data.customerName), {
   message: 'customerName is required.', path: ['customerName'],
 }).refine((data) => Boolean(data.phone), {
@@ -114,7 +114,7 @@ const updateBookingSchema = z.object({
   force: z.boolean().optional(),
 }).refine((data) => !data.serviceId || !data.serviceIds
   || data.serviceIds.includes(data.serviceId), {
-  message: 'serviceId must be one of the selected packages.', path: ['serviceId'],
+  message: 'serviceId must be one of the selected services.', path: ['serviceId'],
 }).transform(normalizeServiceSelection)
   .refine((data) => Object.keys(data).filter((k) => !['id', 'code'].includes(k)).length > 0,
     'Nothing to update.');

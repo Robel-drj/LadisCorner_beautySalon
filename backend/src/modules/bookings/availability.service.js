@@ -36,9 +36,9 @@ function selectedServiceIds({ serviceId, serviceIds } = {}) {
 }
 
 async function resolveSelectedServices(ids, { owner = false, client } = {}) {
-  if (!ids.length) throw badRequest('Please choose a service or at least one package.');
+  if (!ids.length) throw badRequest('Please choose at least one service or package.');
   if (new Set(ids).size !== ids.length) {
-    throw badRequest('The same package cannot be selected twice.');
+    throw badRequest('The same service cannot be selected twice.');
   }
   const services = [];
   for (const id of ids) {
@@ -48,9 +48,7 @@ async function resolveSelectedServices(ids, { owner = false, client } = {}) {
     if (!service.active && !owner) throw badRequest('Selected service is not available.');
     services.push(service);
   }
-  if (services.length > 1 && !services.every(isPackageService)) {
-    throw badRequest('Only packages can be selected together. Please choose one normal service, or one or more packages.');
-  }
+  // Any active services/packages may be combined across categories.
   return services;
 }
 

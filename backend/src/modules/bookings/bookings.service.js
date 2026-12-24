@@ -162,7 +162,7 @@ async function createBooking(input, { owner = false, walkIn = false } = {}) {
       branch = await resolveBookingBranch(client, worker, requestedBranchId);
       if (!(owner && input.force)
           && !(await workerCanDoAllServices(client, worker, services))) {
-        throw badRequest(`${worker.name} does not offer all selected packages (${serviceNames}). Please choose another worker.`);
+        throw badRequest(`${worker.name} does not offer all selected services (${serviceNames}). Please choose another worker.`);
       }
       await assertSlotFree(client, {
         workerId: worker.id, date: input.date,
@@ -312,7 +312,7 @@ async function moveBooking(id, { date, time, workerId, branchId, force }, extraF
         selectedServiceIds(extraFields), { owner: true, client },
       );
     } else {
-      // A plain move/edit preserves the original package snapshots,
+      // A plain move/edit preserves the original service snapshots,
       // combined price and combined duration exactly.
       const existingItems = await repository.listBookingServices(booking.id, client);
       services = existingItems.length ? existingItems.map((item) => ({
@@ -350,7 +350,7 @@ async function moveBooking(id, { date, time, workerId, branchId, force }, extraF
     delete extraFields.branchId;
 
     if (!force && !(await workerCanDoAllServices(client, worker, services))) {
-      throw badRequest(`${worker.name} does not offer all selected packages (${serviceNames}).`);
+      throw badRequest(`${worker.name} does not offer all selected services (${serviceNames}).`);
     }
 
     const endTime = addMinutes(time, durationMin);

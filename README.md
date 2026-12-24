@@ -163,6 +163,6 @@ Owner dashboard → **Income & expenses** (owner login only).
 - Existing confirmed/finished bookings are backfilled once as unpaid
   expected income by migration 008. Released bookings are not backfilled
   because the old data cannot prove they were confirmed/finished first.
-## Multi-package booking
+## Multi-service and package booking
 
-Customers choosing **Packages — choose one or more** can tick several packages. The booking page shows the selected packages, combined total price and combined duration live (for example Bride's full package 8,500 birr/4 hours + Weekend glow 2,400 birr/2 hours = **10,900 birr, 6 hours**). Availability uses the combined duration and only workers who can do every selected package. The backend recalculates price/duration, stores each package snapshot in `booking_services` (migration 009), and finance creates one combined expected-income entry. Normal services remain single-select.
+Customers can tick several items across **Packages, Hair, Makeup and Nails** in the booking dropdown. The page shows every selected item, combined total price and combined duration live (for example Hair colour + Party makeup + Gel polish + Weekend glow). Availability uses the combined duration and only workers who can do every selected service/package. The backend recalculates price/duration, stores each item snapshot in `booking_services` (migration 009), and finance creates one combined expected-income entry.

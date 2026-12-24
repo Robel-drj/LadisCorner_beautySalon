@@ -1,8 +1,8 @@
 import { Component, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { StoreService } from '../../../core/store.service';
-import { Booking, BookingStatus, PaymentMethod, Service } from '../../../core/models';
-import { formatDuration, selectedServiceTotals } from '../../booking/booking-logic';
+import { Booking, BookingStatus, Category, PaymentMethod, Service } from '../../../core/models';
+import { canWorkerDoAllServices, formatDuration, selectedServiceTotals } from '../../booking/booking-logic';
 import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-calendar';
 
 @Component({
@@ -109,30 +109,35 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
         <h2>Add walk-in</h2>
         <label>Customer name</label><input name="wn" [(ngModel)]="walk.name" required>
         <label>Phone</label><input name="wp" [(ngModel)]="walk.phone" required>
-        <label>Service or packages</label>
-        <select name="ws" [(ngModel)]="walk.choiceId" (ngModelChange)="onWalkChoice($event)">
-          <option value="__packages__">Packages — choose one or more</option>
-          @for (s of normalServices(); track s.id) {
-            <option [value]="s.id">{{ s.name }} — {{ s.price.toLocaleString() }} birr</option>
-          }
-        </select>
-        @if (walk.packageMode) {
-          <div class="packagegrid">
-            @for (pkg of packages(); track pkg.id) {
-              <label class="packagecard" [class.on]="walk.packageIds.includes(pkg.id)">
-                <input type="checkbox" [name]="'walk-package-' + pkg.id"
-                       [checked]="walk.packageIds.includes(pkg.id)"
-                       (change)="toggleWalkPackage(pkg.id, $any($event.target).checked)">
-                <span><strong>{{ pkg.name }}</strong><br>
-                  <span class="muted">{{ pkg.price.toLocaleString() }} birr · {{ durationLabel(pkg.durationMin) }}</span></span>
-              </label>
+        <label>Services or packages — choose one or more</label>
+        <div class="servicegrid">
+          @for (c of walkCategories; track c) {
+            @if (walkByCat(c).length) {
+              <div class="servicehead">{{ c === 'Bridal & Packages' ? 'Packages' : c }}</div>
+              @for (svc of walkByCat(c); track svc.id) {
+                <label class="servicecard" [class.on]="walk.selectedIds.includes(svc.id)">
+                  <input type="checkbox" [name]="'walk-service-' + svc.id"
+                         [checked]="walk.selectedIds.includes(svc.id)"
+                         (change)="toggleWalkService(svc.id, $any($event.target).checked)">
+                  <span><strong>{{ svc.name }}</strong><br>
+                    <span class="muted">{{ svc.category }} · {{ svc.price.toLocaleString() }} birr · {{ durationLabel(svc.durationMin) }}</span></span>
+                </label>
+              }
             }
-          </div>
-          @if (!walk.packageIds.length) { <p class="error">Choose at least one package.</p> }
-        }
-        <p class="summary"><strong>Selected:</strong> {{ walkLabel() || 'Nothing yet' }}<br>
+          }
+        </div>
+        @if (!walk.selectedIds.length) { <p class="error">Choose at least one service or package.</p> }
+        <div class="summary"><strong>Selected services</strong>
+          @if (walkSelectedServices().length) {
+            <ul class="selectedlist">
+              @for (svc of walkSelectedServices(); track svc.id) {
+                <li><span>✓ {{ svc.name }} <span class="muted">({{ svc.category }})</span></span>
+                    <strong>{{ svc.price.toLocaleString() }} birr</strong></li>
+              }
+            </ul>
+          }
           <strong>Total price: {{ walkTotalPrice().toLocaleString() }} birr</strong>
-          · Total time: {{ durationLabel(walkTotalDuration()) }}</p>
+          · Total time: {{ durationLabel(walkTotalDuration()) }}</div>
         <label>Branch</label>
         <select name="wb" [(ngModel)]="walk.branchId" (ngModelChange)="onWalkBranch($event)" required>
           <option value="" disabled>Choose branch</option>
@@ -185,7 +190,7 @@ import { formatBothCalendars, formatBothTimes } from '../../../core/ethiopian-ca
     .scroll { overflow-x: auto; } .acts .btn { padding: 5px 10px; }
     @media (max-width: 900px) { .two { grid-template-columns: 1fr; } }
   .error { color: #b3261e; font-weight: 600; }
-  .packagegrid{display:grid;gap:8px;margin:10px 0}.packagecard{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:14px;cursor:pointer}.packagecard.on{border-color:var(--primary);background:var(--surface-alt)}.packagecard input{width:20px;height:20px}.summary{padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface-alt);line-height:1.55}
+  .servicegrid{display:grid;gap:8px;margin:10px 0;max-height:420px;overflow-y:auto;padding-right:2px}.servicehead{font-weight:700;color:var(--muted);padding-top:8px}.servicecard{display:flex;gap:10px;align-items:flex-start;padding:12px;border:1px solid var(--border);border-radius:14px;cursor:pointer}.servicecard.on{border-color:var(--primary);background:var(--surface-alt)}.servicecard input{width:22px;height:22px;flex:0 0 22px}.selectedlist{list-style:none;margin:8px 0;padding:0}.selectedlist li{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid var(--border)}.summary{padding:12px;border:1px solid var(--border);border-radius:14px;background:var(--surface-alt);line-height:1.55}
   @media(max-width:767px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.row input,.row select{max-width:none!important;flex:1 1 150px}.acts{display:flex;flex-wrap:wrap;gap:6px}.acts .btn{min-height:44px;padding:8px 12px}td{min-width:130px}}`],
 })
 export class BookingsAdminComponent {
@@ -197,8 +202,9 @@ export class BookingsAdminComponent {
   methods: PaymentMethod[] = ['Cash', 'Telebirr', 'Bank transfer', 'Card', 'Other'];
   pay = { amount: 0, paymentMethod: 'Cash' as PaymentMethod,
           paymentDate: new Date().toISOString().slice(0, 10) };
-  walk = { name: '', phone: '', serviceId: '', choiceId: '', packageMode: false,
-           packageIds: [] as string[], workerId: 'any', branchId: '',
+  walkCategories: Category[] = ['Bridal & Packages', 'Hair', 'Makeup', 'Nails'];
+  walk = { name: '', phone: '', serviceId: '', selectedIds: [] as string[],
+           workerId: 'any', branchId: '',
            date: new Date().toISOString().slice(0, 10), time: '09:00' };
   blk = { date: new Date().toISOString().slice(0, 10), time: '13:00', workerId: 'any', reason: '' };
 
@@ -214,7 +220,7 @@ export class BookingsAdminComponent {
     void store.reloadOwnerBookings(); // fresh DB bookings + blocked slots
     void store.reloadOwnerBranches();
     this.walk.serviceId = store.services().find(s=>s.category!=='Bridal & Packages')?.id ?? store.services()[0]?.id ?? '';
-    this.walk.choiceId = this.walk.serviceId;
+    this.walk.selectedIds = this.walk.serviceId ? [this.walk.serviceId] : [];
     this.walk.time = store.slots()[0] ?? '09:00';
     this.walk.branchId = store.activeBranches()[0]?.id ?? '';
   }
@@ -224,42 +230,32 @@ export class BookingsAdminComponent {
     this.branchFilter = branchId;
     void this.store.reloadOwnerBookings(branchId || undefined);
   }
-  walkWorkers() { return this.store.workersForBranch(this.walk.branchId); }
-  packages(): Service[] {
-    return this.store.services().filter((s) => s.active && s.category === 'Bridal & Packages');
+  walkWorkers() {
+    const selected = this.walkSelectedServices();
+    return this.store.workersForBranch(this.walk.branchId)
+      .filter((w) => canWorkerDoAllServices(w, selected));
   }
-  normalServices(): Service[] {
-    return this.store.services().filter((s) => s.active && s.category !== 'Bridal & Packages');
+  walkByCat(category: Category): Service[] {
+    return this.store.services().filter((s) => s.active && s.category === category);
   }
   walkSelectedServices(): Service[] {
-    const ids = this.walk.packageMode ? this.walk.packageIds
-      : (this.walk.serviceId ? [this.walk.serviceId] : []);
-    return ids.map((id) => this.store.services().find((s) => s.id === id))
+    return this.walk.selectedIds
+      .map((id) => this.store.services().find((s) => s.id === id && s.active))
       .filter((s): s is Service => !!s);
   }
   walkLabel(): string { return selectedServiceTotals(this.walkSelectedServices()).label; }
   walkTotalPrice(): number { return selectedServiceTotals(this.walkSelectedServices()).totalPrice; }
   walkTotalDuration(): number { return selectedServiceTotals(this.walkSelectedServices()).durationMin; }
   durationLabel(min: number): string { return formatDuration(min); }
-  onWalkChoice(id: string): void {
-    this.walk.choiceId = id;
-    if (id === '__packages__') {
-      this.walk.packageMode = true;
-      if (!this.walk.packageIds.length && this.packages()[0]) {
-        this.walk.packageIds = [this.packages()[0].id];
-      }
-      this.walk.serviceId = this.walk.packageIds[0] ?? '';
-    } else {
-      this.walk.packageMode = false;
-      this.walk.packageIds = [];
-      this.walk.serviceId = id;
+  toggleWalkService(id: string, checked: boolean): void {
+    this.walk.selectedIds = checked
+      ? [...new Set([...this.walk.selectedIds, id])]
+      : this.walk.selectedIds.filter((x) => x !== id);
+    this.walk.serviceId = this.walk.selectedIds[0] ?? '';
+    if (this.walk.workerId !== 'any'
+        && !this.walkWorkers().some((w) => w.id === this.walk.workerId)) {
+      this.walk.workerId = 'any';
     }
-  }
-  toggleWalkPackage(id: string, checked: boolean): void {
-    this.walk.packageIds = checked
-      ? [...new Set([...this.walk.packageIds, id])]
-      : this.walk.packageIds.filter((x) => x !== id);
-    this.walk.serviceId = this.walk.packageIds[0] ?? '';
   }
   onWalkBranch(branchId: string): void {
     this.walk.branchId = branchId;

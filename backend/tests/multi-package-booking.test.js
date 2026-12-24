@@ -77,3 +77,30 @@ test('package category recognition and selected ids normalization', () => {
   assert.deepEqual(selectedServiceIds({ serviceIds: ['15', 18] }), [15, 18]);
   assert.deepEqual(selectedServiceIds({ serviceId: 15 }), [15]);
 });
+
+test('cross-category serviceIds are accepted and totalled together', async () => {
+  const parsed = createBookingSchema.parse({ ...base, serviceIds: [5, 7, 11, 18] });
+  assert.deepEqual(parsed.serviceIds, [5, 7, 11, 18]);
+  const servicesRepository = require('../src/modules/services/services.repository');
+  const { resolveSelectedServices } = require('../src/modules/bookings/availability.service');
+  const rows = {
+    5: { id: 5, name: 'Hair colour', category: 'Hair', price: 2200, durationMin: 90, active: true },
+    7: { id: 7, name: 'Party makeup', category: 'Makeup', price: 1800, durationMin: 60, active: true },
+    11: { id: 11, name: 'Gel polish', category: 'Nails', price: 800, durationMin: 45, active: true },
+    18: { id: 18, name: 'Weekend glow package', category: 'Bridal & Packages', price: 2400, durationMin: 120, active: true },
+  };
+  const original = servicesRepository.getServiceById;
+  servicesRepository.getServiceById = async (id) => rows[id] || null;
+  try {
+    const services = await resolveSelectedServices([5, 7, 11, 18]);
+    const totals = serviceTotals(services);
+    assert.equal(totals.totalPrice, 7200);
+    assert.equal(totals.durationMin, 315);
+    assert.match(totals.serviceNames, /Hair colour \+ Party makeup \+ Gel polish/);
+    await assert.rejects(() => resolveSelectedServices([5, 5]), /selected twice/);
+    rows[7].active = false;
+    await assert.rejects(() => resolveSelectedServices([7]), /not available/);
+  } finally {
+    servicesRepository.getServiceById = original;
+  }
+});

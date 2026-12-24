@@ -64,7 +64,7 @@ export interface PricedService {
   durationMin: number;
 }
 
-/** Worker must be capable of every selected package, not just one. */
+/** Worker must be capable of every selected service/package, not just one. */
 export function canWorkerDoAllServices(
   worker: WorkerCapability,
   services: { id: string; category: string }[],
@@ -72,14 +72,14 @@ export function canWorkerDoAllServices(
   return services.every((service) => canWorkerDoService(worker, service));
 }
 
-/** Combined customer-facing total for one or more selected packages. */
+/** Combined customer-facing total for one or more selected services/packages. */
 export function selectedServiceTotals(services: PricedService[]): {
   totalPrice: number; durationMin: number; label: string;
 } {
   return {
     totalPrice: services.reduce((sum, s) => sum + Number(s.price || 0), 0),
     durationMin: services.reduce((sum, s) => sum + Number(s.durationMin || 0), 0),
-    label: services.map((s) => s.name || 'Package').join(' + '),
+    label: services.map((s) => s.name || 'Service').join(' + '),
   };
 }
 
