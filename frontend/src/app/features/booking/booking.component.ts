@@ -23,13 +23,9 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 @if(noCapableMessage()){<p class="error">{{noCapableMessage()}}</p>@if(branchWithCapable();as alt){<p><button type="button" class="btn ghost" (click)="chooseBranch(alt.id)">Book at {{alt.name}} instead</button></p>}}</div>
 <div><label>Your name</label><input name="name" [(ngModel)]="name" required placeholder="Your full name"></div>
 <div><label>Phone number</label><input name="phone" [(ngModel)]="phone" required inputmode="tel" placeholder="Phone number"></div>
-<div class="full"><label>2. What do you want to book?</label>
-<div class="modetabs" role="group" aria-label="Choose single service or packages">
-<button type="button" class="modetab" [class.on]="!packageMode" [attr.aria-pressed]="!packageMode" (click)="setBookingMode(false)"><strong>Single service</strong><span>Hair, makeup or nails</span></button>
-<button type="button" class="modetab" [class.on]="packageMode" [attr.aria-pressed]="packageMode" (click)="setBookingMode(true)"><strong>Packages</strong><span>Choose one or more ✓</span></button>
-</div></div>
-@if(!packageMode){<div><label>Service</label><select name="service" [(ngModel)]="choiceId" (ngModelChange)="onChoiceChange($event)" required>
-@for(c of normalCategories;track c){<optgroup [label]="c">@for(s of byCat(c);track s.id){<option [value]="s.id">{{s.name}} — {{s.price.toLocaleString()}} birr</option>}</optgroup>}</select></div>}
+<div><label>Service or packages</label><select name="service" [(ngModel)]="choiceId" (ngModelChange)="onChoiceChange($event)" required>
+<option value="__packages__">Packages — choose one or more</option>
+@for(c of normalCategories;track c){<optgroup [label]="c">@for(s of byCat(c);track s.id){<option [value]="s.id">{{s.name}} — {{s.price.toLocaleString()}} birr</option>}</optgroup>}</select></div>
 @if(packageMode){<div class="full"><label>Tick one or more packages</label>
 <div class="packagegrid">@for(pkg of packages();track pkg.id){<label class="packagecard" [class.on]="isPackageSelected(pkg.id)">
 <input type="checkbox" [name]="'package-'+pkg.id" [checked]="isPackageSelected(pkg.id)" (change)="togglePackage(pkg.id,$any($event.target).checked)">
@@ -75,8 +71,8 @@ import { ETHIOPIAN_MONTHS, ethiopianDaysInMonth, ethiopianToGregorianIso, format
 styles:[`.bookcard{padding:24px;box-shadow:0 12px 32px rgba(69,50,39,.10)}@media(min-width:768px){.bookcard{padding:40px}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.full{grid-column:span 2}}
 .slots{display:flex;flex-wrap:wrap;gap:8px}.slotbtn{display:flex;flex-direction:column;align-items:center;gap:1px;line-height:1.25;padding:8px 14px;border-radius:16px}.slotmain{font-weight:700;font-size:16px}.slotsub{font-size:12px;opacity:.75;font-weight:500}.chip:disabled{opacity:.45;text-decoration:line-through;cursor:not-allowed;background:var(--surface-alt)}
 .branchgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}.branchcard{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);font:inherit;cursor:pointer;min-height:44px}.branchcard strong{font-family:var(--font-heading);font-size:19px}.branchcard span{color:var(--muted);font-size:14px;line-height:1.4}.branchcard .branchhours{font-size:13px}.branchcard.on{border-color:var(--primary);background:var(--surface-alt);box-shadow:inset 0 0 0 1px var(--primary)}
-.modetabs{display:grid;grid-template-columns:1fr 1fr;gap:10px}.modetab{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:16px;border:2px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);font:inherit;cursor:pointer;text-align:left;min-height:64px}.modetab strong{font-size:19px}.modetab span{color:var(--muted)}.modetab.on{border-color:var(--primary);background:var(--surface-alt);box-shadow:inset 0 0 0 1px var(--primary)}.packagegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}.packagecard{display:flex;gap:10px;align-items:flex-start;padding:14px;border:1px solid var(--border);border-radius:16px;background:var(--surface);cursor:pointer}.packagecard.on{border-color:var(--primary);background:var(--surface-alt);box-shadow:inset 0 0 0 1px var(--primary)}.packagecard input{width:30px;height:30px;flex:0 0 30px;margin-top:2px;accent-color:var(--primary);cursor:pointer}.selectedmark{margin-left:auto;align-self:flex-start;padding:4px 9px;border-radius:999px;background:var(--primary);color:var(--primary-text,#fff);font-weight:700;white-space:nowrap}.selectedsummary{margin-top:12px}.selectedlist{list-style:none;margin:10px 0;padding:0}.selectedlist li{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid var(--border)}.totalline{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:12px;font-size:20px}.totalline strong{font-size:28px}.packagemain{display:flex;flex-direction:column;gap:2px}.packagemain span{color:var(--muted)}.summary{padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-alt);line-height:1.55}
-.code{font-size:22px;color:var(--accent)}.error{color:#b3261e;font-weight:600}.ok{color:#176b2c;font-weight:600}.cancelbox{background:var(--surface-alt);border-radius:16px;padding:24px;margin-top:24px}.upcoming{padding:14px 18px}.caltoggle{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.ethgrid{display:grid;grid-template-columns:1fr 2fr 1fr;gap:12px}@media(max-width:560px){.ethgrid{grid-template-columns:1fr 1fr}.ethgrid>div:last-child{grid-column:span 2}}@media(max-width:767px){.bookcard{padding:18px;border-radius:18px}.cancelbox{padding:18px}.caltoggle .chip{flex:1}.slots{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.slots .chip{width:100%;padding:10px 6px}.upcoming{padding:14px}.upcoming .row{align-items:flex-start}.code{font-size:20px;overflow-wrap:anywhere}}@media(max-width:560px){.modetabs{grid-template-columns:1fr}.selectedmark{margin-left:0}}@media(max-width:380px){.slots{grid-template-columns:repeat(2,minmax(0,1fr))}}`]})
+.packagegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}.packagecard{display:flex;gap:10px;align-items:flex-start;padding:14px;border:1px solid var(--border);border-radius:16px;background:var(--surface);cursor:pointer}.packagecard.on{border-color:var(--primary);background:var(--surface-alt);box-shadow:inset 0 0 0 1px var(--primary)}.packagecard input{width:30px;height:30px;flex:0 0 30px;margin-top:2px;accent-color:var(--primary);cursor:pointer}.selectedmark{margin-left:auto;align-self:flex-start;padding:4px 9px;border-radius:999px;background:var(--primary);color:var(--primary-text,#fff);font-weight:700;white-space:nowrap}.selectedsummary{margin-top:12px}.selectedlist{list-style:none;margin:10px 0;padding:0}.selectedlist li{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid var(--border)}.totalline{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:12px;font-size:20px}.totalline strong{font-size:28px}.packagemain{display:flex;flex-direction:column;gap:2px}.packagemain span{color:var(--muted)}.summary{padding:14px 16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-alt);line-height:1.55}
+.code{font-size:22px;color:var(--accent)}.error{color:#b3261e;font-weight:600}.ok{color:#176b2c;font-weight:600}.cancelbox{background:var(--surface-alt);border-radius:16px;padding:24px;margin-top:24px}.upcoming{padding:14px 18px}.caltoggle{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.ethgrid{display:grid;grid-template-columns:1fr 2fr 1fr;gap:12px}@media(max-width:560px){.ethgrid{grid-template-columns:1fr 1fr}.ethgrid>div:last-child{grid-column:span 2}}@media(max-width:767px){.bookcard{padding:18px;border-radius:18px}.cancelbox{padding:18px}.caltoggle .chip{flex:1}.slots{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.slots .chip{width:100%;padding:10px 6px}.upcoming{padding:14px}.upcoming .row{align-items:flex-start}.code{font-size:20px;overflow-wrap:anywhere}}@media(max-width:560px){.selectedmark{margin-left:0}}@media(max-width:380px){.slots{grid-template-columns:repeat(2,minmax(0,1fr))}}`]})
 export class BookingComponent implements OnDestroy{
  categories=CATEGORIES;
  normalCategories=CATEGORIES.filter(c=>c!=='Bridal & Packages');
@@ -226,20 +222,6 @@ export class BookingComponent implements OnDestroy{
   if(this.capableWorkers().some(w=>w.id===this.workerId))return false;
   this.workerId='any';this.time='';
   return true;
- }
- setBookingMode(packages:boolean){
-  this.time='';
-  if(packages){
-   this.packageMode=true;this.choiceId='__packages__';
-   this.serviceId=this.packageIds[0]??'';
-  }else{
-   this.packageMode=false;
-   const current=this.store.services().find(s=>s.id===this.serviceId&&s.active&&s.category!=='Bridal & Packages');
-   const first=current??this.store.services().find(s=>s.active&&s.category!=='Bridal & Packages');
-   this.serviceId=first?.id??'';this.choiceId=this.serviceId;
-  }
-  this.ensureWorkerValid();
-  this.refreshAvailability();
  }
  onChoiceChange(id:string){
   this.time='';
